@@ -37,11 +37,19 @@ export interface CreateShareResponse {
   id: string
   shareUrl: string
   expiresAt: string
+  /** One-time capability returned only to the creator. Keep it private. */
+  ownerSecret: string
 }
 
 export interface ShareError {
   error: string
-  code: 'NOT_FOUND' | 'EXPIRED' | 'ACCESS_LIMIT_REACHED' | 'SERVER_ERROR'
+  code:
+    | 'NOT_FOUND'
+    | 'EXPIRED'
+    | 'ACCESS_LIMIT_REACHED'
+    | 'UNAUTHORIZED'
+    | 'OWNER_SECRET_UNAVAILABLE'
+    | 'SERVER_ERROR'
 }
 
 export type ExpiryOption = 7 | 30 | null // null = never

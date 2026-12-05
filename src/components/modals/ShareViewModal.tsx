@@ -9,12 +9,7 @@ import {
   Badge,
   Input,
 } from '@chakra-ui/react'
-import {
-  LuShare2,
-  LuCopy,
-  LuCheck,
-  LuFolder,
-} from 'react-icons/lu'
+import { LuShare2, LuCopy, LuCheck, LuFolder } from 'react-icons/lu'
 import { FaXTwitter } from 'react-icons/fa6'
 import { memo, useState, useCallback } from 'react'
 import toast from 'react-hot-toast'
@@ -87,11 +82,12 @@ export const ShareViewModal = memo<ShareViewModalProps>(
               (b.favicon_url && !b.favicon_url.includes('favicon.ico')
                 ? b.favicon_url
                 : undefined)
-            const images = Array.isArray(meta?.images) && meta.images.length > 0
-              ? meta.images
-              : b.thumbnail_url
-                ? [b.thumbnail_url]
-                : undefined
+            const images =
+              Array.isArray(meta?.images) && meta.images.length > 0
+                ? meta.images
+                : b.thumbnail_url
+                  ? [b.thumbnail_url]
+                  : undefined
             return {
               title: b.title,
               url: b.url,
@@ -112,6 +108,7 @@ export const ShareViewModal = memo<ShareViewModalProps>(
         const shareSettings = {
           shareId: result.id,
           shareUrl: result.shareUrl,
+          ownerSecret: result.ownerSecret,
           expiresAt: result.expiresAt || null,
           maxAccess: maxAccess ?? null,
           accessCount: 0,
@@ -148,12 +145,42 @@ export const ShareViewModal = memo<ShareViewModalProps>(
     const handleShareTwitter = useCallback(() => {
       if (!shareResult?.shareUrl || !view) return
 
-      shareApi.shareOnTwitter(
-        view.name,
-        bookmarkCount,
-        shareResult.shareUrl
-      )
+      shareApi.shareOnTwitter(view.name, bookmarkCount, shareResult.shareUrl)
     }, [shareResult?.shareUrl, view, bookmarkCount])
+
+    const handleRevokeShare = useCallback(async () => {
+      const ownerSecret = view?.shareSettings?.ownerSecret
+      if (!view?.shareSettings?.shareId || !ownerSecret) {
+        toast.error(
+          'This older share cannot be revoked from this device. Let it expire or create a new link.'
+        )
+        return
+      }
+
+      setIsLoading(true)
+      try {
+        const revoked = await shareApi.revokeShare(
+          view.shareSettings.shareId,
+          ownerSecret
+        )
+        if (!revoked) throw new Error('Could not revoke share link')
+        useViewStore.getState().updateView(viewId, { shareSettings: undefined })
+        setShareResult(null)
+        toast.success('Share link revoked')
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : 'Could not revoke share link'
+        )
+      } finally {
+        setIsLoading(false)
+      }
+    }, [view, viewId])
+
+    const handleReplaceLegacyShare = useCallback(() => {
+      useViewStore.getState().updateView(viewId, { shareSettings: undefined })
+      setShareResult(null)
+      toast('This old link remains active until it expires. Create a new link to get revocation controls.')
+    }, [viewId])
 
     const formatExpiryDate = (dateStr: string) => {
       const date = new Date(dateStr)
@@ -227,7 +254,11 @@ export const ShareViewModal = memo<ShareViewModalProps>(
                     border="1px solid var(--color-border)"
                     gap={3}
                   >
-                    <Box p={2} borderRadius="8px" bg="rgba(255, 255, 255, 0.05)">
+                    <Box
+                      p={2}
+                      borderRadius="8px"
+                      bg="rgba(255, 255, 255, 0.05)"
+                    >
                       <LuFolder size={20} color="var(--color-text-secondary)" />
                     </Box>
                     <VStack align="start" gap={0} flex={1}>
@@ -256,15 +287,31 @@ export const ShareViewModal = memo<ShareViewModalProps>(
                               <Button
                                 key={option.label}
                                 size="sm"
-                                bg={isActive ? 'var(--color-blue)' : 'transparent'}
-                                color={isActive ? 'white' : 'var(--color-text-secondary)'}
+                                bg={
+                                  isActive ? 'var(--color-blue)' : 'transparent'
+                                }
+                                color={
+                                  isActive
+                                    ? 'white'
+                                    : 'var(--color-text-secondary)'
+                                }
                                 border="1px solid"
-                                borderColor={isActive ? 'var(--color-blue)' : 'var(--color-border)'}
+                                borderColor={
+                                  isActive
+                                    ? 'var(--color-blue)'
+                                    : 'var(--color-border)'
+                                }
                                 fontWeight={isActive ? '600' : '400'}
                                 _hover={{
-                                  bg: isActive ? 'var(--color-blue-hover)' : 'var(--color-bg-hover)',
-                                  borderColor: isActive ? 'var(--color-blue-hover)' : 'var(--color-border-hover)',
-                                  color: isActive ? 'white' : 'var(--color-text-primary)',
+                                  bg: isActive
+                                    ? 'var(--color-blue-hover)'
+                                    : 'var(--color-bg-hover)',
+                                  borderColor: isActive
+                                    ? 'var(--color-blue-hover)'
+                                    : 'var(--color-border-hover)',
+                                  color: isActive
+                                    ? 'white'
+                                    : 'var(--color-text-primary)',
                                 }}
                                 onClick={() => setExpiryDays(option.value)}
                               >
@@ -291,15 +338,31 @@ export const ShareViewModal = memo<ShareViewModalProps>(
                               <Button
                                 key={option.label}
                                 size="sm"
-                                bg={isActive ? 'var(--color-blue)' : 'transparent'}
-                                color={isActive ? 'white' : 'var(--color-text-secondary)'}
+                                bg={
+                                  isActive ? 'var(--color-blue)' : 'transparent'
+                                }
+                                color={
+                                  isActive
+                                    ? 'white'
+                                    : 'var(--color-text-secondary)'
+                                }
                                 border="1px solid"
-                                borderColor={isActive ? 'var(--color-blue)' : 'var(--color-border)'}
+                                borderColor={
+                                  isActive
+                                    ? 'var(--color-blue)'
+                                    : 'var(--color-border)'
+                                }
                                 fontWeight={isActive ? '600' : '400'}
                                 _hover={{
-                                  bg: isActive ? 'var(--color-blue-hover)' : 'var(--color-bg-hover)',
-                                  borderColor: isActive ? 'var(--color-blue-hover)' : 'var(--color-border-hover)',
-                                  color: isActive ? 'white' : 'var(--color-text-primary)',
+                                  bg: isActive
+                                    ? 'var(--color-blue-hover)'
+                                    : 'var(--color-bg-hover)',
+                                  borderColor: isActive
+                                    ? 'var(--color-blue-hover)'
+                                    : 'var(--color-border-hover)',
+                                  color: isActive
+                                    ? 'white'
+                                    : 'var(--color-text-primary)',
                                 }}
                                 onClick={() => setMaxAccess(option.value)}
                               >
@@ -357,7 +420,11 @@ export const ShareViewModal = memo<ShareViewModalProps>(
                           size="sm"
                           variant="ghost"
                           onClick={handleCopyLink}
-                          color={copied ? 'var(--color-success)' : 'var(--color-text-secondary)'}
+                          color={
+                            copied
+                              ? 'var(--color-success)'
+                              : 'var(--color-text-secondary)'
+                          }
                           _hover={{ color: 'var(--color-text-primary)' }}
                         >
                           {copied ? <LuCheck /> : <LuCopy />}
@@ -405,11 +472,18 @@ export const ShareViewModal = memo<ShareViewModalProps>(
                               <HStack gap={2}>
                                 <LuFolder size={16} />
                                 <Text fontWeight="500">{view.name}</Text>
-                                <Badge size="sm" colorPalette="blue" variant="subtle">
+                                <Badge
+                                  size="sm"
+                                  colorPalette="blue"
+                                  variant="subtle"
+                                >
                                   VIEW
                                 </Badge>
                               </HStack>
-                              <Text fontSize="sm" color="var(--color-text-secondary)">
+                              <Text
+                                fontSize="sm"
+                                color="var(--color-text-secondary)"
+                              >
                                 {bookmarkCount} bookmark
                                 {bookmarkCount !== 1 ? 's' : ''}
                               </Text>
@@ -445,12 +519,34 @@ export const ShareViewModal = memo<ShareViewModalProps>(
                   </Button>
                 ) : (
                   <HStack gap={3} w="full">
+                    {view.shareSettings && !view.shareSettings.ownerSecret ? (
+                      <Button
+                        flex={1}
+                        variant="outline"
+                        onClick={handleReplaceLegacyShare}
+                      >
+                        Create New Link
+                      </Button>
+                    ) : view.shareSettings ? (
+                      <Button
+                        flex={1}
+                        variant="outline"
+                        color="var(--color-error)"
+                        onClick={handleRevokeShare}
+                        loading={isLoading}
+                      >
+                        Revoke
+                      </Button>
+                    ) : null}
                     <Button
                       flex={1}
                       bg="transparent"
                       color="var(--color-text-secondary)"
                       border="1px solid var(--color-border)"
-                      _hover={{ bg: 'var(--color-bg-hover)', color: 'var(--color-text-primary)' }}
+                      _hover={{
+                        bg: 'var(--color-bg-hover)',
+                        color: 'var(--color-text-primary)',
+                      }}
                       onClick={handleCopyLink}
                     >
                       <LuCopy />

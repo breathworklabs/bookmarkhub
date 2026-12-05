@@ -11,8 +11,7 @@ const API_BASE_URL =
   'https://bookmarkhub-share-api.bartlomiej-sobera.workers.dev'
 
 const SHARE_BASE_URL =
-  import.meta.env.VITE_SHARE_BASE_URL ||
-  'https://bookmarkhub.app/s'
+  import.meta.env.VITE_SHARE_BASE_URL || 'https://bookmarkhub.app/s'
 
 /**
  * Create a new shared collection
@@ -41,6 +40,7 @@ export async function createShare(
     id: data.id,
     shareUrl: `${SHARE_BASE_URL}/${data.id}`,
     expiresAt: data.expiresAt,
+    ownerSecret: data.ownerSecret,
   }
 }
 
@@ -48,9 +48,7 @@ export async function createShare(
  * Get a shared collection by ID
  * Returns null if not found or expired
  */
-export async function getShare(
-  shareId: string
-): Promise<SharedView | null> {
+export async function getShare(shareId: string): Promise<SharedView | null> {
   const response = await fetch(`${API_BASE_URL}/share/${shareId}`)
 
   if (response.status === 404) {
@@ -72,9 +70,14 @@ export async function getShare(
  * Revoke (delete) a shared collection
  * This is called from the owner's side to stop sharing
  */
-export async function revokeShare(shareId: string): Promise<boolean> {
+export async function revokeShare(
+  shareId: string,
+  ownerSecret: string
+): Promise<boolean> {
   const response = await fetch(`${API_BASE_URL}/share/${shareId}`, {
     method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ownerSecret }),
   })
 
   return response.ok
