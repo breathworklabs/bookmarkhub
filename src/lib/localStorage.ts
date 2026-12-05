@@ -103,7 +103,9 @@ class LocalStorageService {
       if (item === null) {
         // Check if legacy data exists and migrate it
         const storage = this.migrateLegacyStorage()
-        // Ensure it's saved (migration already saves, but this handles fresh installs)
+        // Fresh installs have no legacy data, so persist the empty structure.
+        // A failed migration throws before reaching this point, leaving the
+        // legacy data as the only source of truth.
         if (!localStorage.getItem(STORAGE_KEY)) {
           this.setStorage(storage)
         }
@@ -181,19 +183,40 @@ class LocalStorageService {
         version: '2.0.0',
       }
 
-      // Save to new consolidated format
-      this.setStorage(consolidatedData)
+      // Do not remove the only copy of user data unless the new key was
+      // written and can be read back intact. This matters when localStorage is
+      // full or the browser blocks writes.
+      const serializedData = JSON.stringify(consolidatedData)
+      if (!this.setStorage(consolidatedData)) {
+        throw new Error('Failed to persist consolidated storage')
+      }
+
+      const persistedData = localStorage.getItem(STORAGE_KEY)
+      if (persistedData !== serializedData) {
+        throw new Error('Consolidated storage did not match migrated data')
+      }
+
+      JSON.parse(persistedData)
 
       // Clean up legacy keys
       Object.values(LEGACY_STORAGE_KEYS).forEach((key) => {
-        localStorage.removeItem(key)
+        try {
+          localStorage.removeItem(key)
+        } catch (error) {
+          // The consolidated copy is already durable. A failed cleanup may
+          // leave a stale legacy key, but must not hide the migrated data.
+          logger.warn(`Failed to remove legacy storage key ${key}:`, error)
+        }
       })
 
       logger.debug('Migration completed successfully')
       return consolidatedData
     } catch (error) {
       logger.error('Failed to migrate legacy storage:', error)
-      return this.getDefaultStorage()
+      // Propagate the failure so getStorage does not persist an empty default
+      // over the legacy data. The outer read handler returns a temporary
+      // default state while retaining the legacy keys for a later retry.
+      throw error
     }
   }
 

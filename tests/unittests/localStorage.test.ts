@@ -103,6 +103,49 @@ describe('LocalStorageService', () => {
     service = new LocalStorageService()
   })
 
+  describe('Legacy storage migration', () => {
+    const legacyBookmark = {
+      id: 7,
+      ...sampleBookmark,
+      is_deleted: false,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+
+    beforeEach(() => {
+      delete mockStorage['x-bookmark-manager-data']
+      mockStorage['x-bookmark-manager-bookmarks'] = JSON.stringify([
+        legacyBookmark,
+      ])
+    })
+
+    it('keeps legacy data when writing consolidated storage fails', async () => {
+      localStorageMock.setItem.mockImplementation((key, value) => {
+        if (key === 'x-bookmark-manager-data') {
+          throw new DOMException('Storage quota exceeded', 'QuotaExceededError')
+        }
+        mockStorage[key] = value
+      })
+
+      await expect(service.getBookmarks()).resolves.toEqual([])
+
+      expect(mockStorage['x-bookmark-manager-bookmarks']).toBeDefined()
+      expect(mockStorage['x-bookmark-manager-data']).toBeUndefined()
+      expect(localStorageMock.removeItem).not.toHaveBeenCalledWith(
+        'x-bookmark-manager-bookmarks'
+      )
+    })
+
+    it('removes legacy keys only after the consolidated data is persisted', async () => {
+      await expect(service.getBookmarks()).resolves.toHaveLength(1)
+
+      expect(
+        JSON.parse(mockStorage['x-bookmark-manager-data']).bookmarks
+      ).toEqual([legacyBookmark])
+      expect(mockStorage['x-bookmark-manager-bookmarks']).toBeUndefined()
+    })
+  })
+
   describe('Bookmark Operations', () => {
     it('should create a new bookmark', async () => {
       const result = await service.createBookmark(sampleBookmark)
