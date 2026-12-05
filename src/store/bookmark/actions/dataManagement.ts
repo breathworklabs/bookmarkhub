@@ -78,25 +78,57 @@ export const createDataManagementActions = (set: StoreSet, get: StoreGet) => ({
       }
 
       const transformedBookmarks = transformXBookmarks(data, limit)
+      const failedImports: string[] = []
+      let importedCount = 0
 
       for (const bookmark of transformedBookmarks) {
         try {
           const sanitized = sanitizeBookmark(bookmark)
           if (sanitized) {
             await localStorageService.createBookmark(sanitized)
+            importedCount++
+          } else {
+            failedImports.push(`${bookmark.title}: invalid bookmark data`)
           }
         } catch (error) {
+          const reason = error instanceof Error ? error.message : 'Unknown error'
+          failedImports.push(`${bookmark.title}: ${reason}`)
           logger.warn(`Failed to import bookmark: ${bookmark.title}`, error)
         }
+      }
+
+      // Reload even after a partial import so the UI reflects bookmarks that
+      // were successfully persisted before another write failed.
+      await get().loadBookmarks()
+
+      if (failedImports.length > 0) {
+        if (importedCount > 0) {
+          localStorageService.setHasBeenCleared(false)
+          localStorageService.setLastImportSource('extension')
+        }
+
+        const details = failedImports.slice(0, 3).join('; ')
+        const remaining = failedImports.length - 3
+        const suffix = remaining > 0 ? `; and ${remaining} more` : ''
+        throw new Error(
+          `Imported ${importedCount} of ${transformedBookmarks.length} bookmarks. ${failedImports.length} failed: ${details}${suffix}`
+        )
       }
 
       localStorageService.setHasBeenCleared(false)
 
       localStorageService.setLastImportSource('extension')
 
-      await get().loadBookmarks()
     } catch (error) {
-      handleStoreError(set, error, 'importXBookmarks', { notify: true })
+      if (
+        error instanceof Error &&
+        error.message.startsWith('Imported ')
+      ) {
+        logger.warn(error.message, error, { notify: true })
+        handleStoreError(set, error, 'importXBookmarks')
+      } else {
+        handleStoreError(set, error, 'importXBookmarks', { notify: true })
+      }
     } finally {
       set({ isLoading: false }, false, 'importXBookmarks:complete')
     }

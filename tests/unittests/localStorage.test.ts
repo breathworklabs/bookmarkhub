@@ -117,6 +117,28 @@ describe('LocalStorageService', () => {
         'x-bookmark-manager-data',
         expect.any(String)
       )
+      expect(
+        JSON.parse(mockStorage['x-bookmark-manager-data']).metadata.totalBookmarks
+      ).toBe(1)
+      expect(
+        localStorageMock.setItem.mock.calls.filter(
+          ([key]) => key === 'x-bookmark-manager-data'
+        )
+      ).toHaveLength(1)
+    })
+
+    it('does not persist a bookmark when its consolidated write fails', async () => {
+      localStorageMock.setItem.mockImplementation((key, value) => {
+        if (key === 'x-bookmark-manager-data') {
+          throw new Error('QuotaExceededError')
+        }
+        mockStorage[key] = value
+      })
+
+      await expect(service.createBookmark(sampleBookmark)).rejects.toThrow(
+        'Failed to save bookmark to localStorage'
+      )
+      expect(await service.getBookmarks()).toHaveLength(0)
     })
 
     it('should load bookmarks from localStorage', async () => {
@@ -393,6 +415,21 @@ describe('LocalStorageService', () => {
         primaryCollection: 'uncategorized',
       })
       // Settings are now managed by settingsStore, not in consolidated storage
+    })
+
+    it('should report when imported bookmarks cannot be saved', async () => {
+      localStorageMock.setItem.mockImplementation((key, value) => {
+        if (key === 'x-bookmark-manager-data') {
+          throw new Error('QuotaExceededError')
+        }
+        mockStorage[key] = value
+      })
+
+      await expect(
+        service.importData({ bookmarks: [] })
+      ).rejects.toThrow(
+        'Failed to import data: Failed to save imported data to localStorage'
+      )
     })
   })
 
