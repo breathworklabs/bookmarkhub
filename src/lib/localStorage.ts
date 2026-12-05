@@ -310,20 +310,28 @@ class LocalStorageService {
     const newId =
       bookmarks.length > 0 ? Math.max(...bookmarks.map((b) => b.id)) + 1 : 1
 
+    const now = new Date().toISOString()
     const newBookmark: StoredBookmark = {
       ...bookmark,
       id: bookmark.id || newId,
       collections: bookmark.collections || ['uncategorized'],
       primaryCollection: bookmark.primaryCollection || 'uncategorized',
       is_deleted: false,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      created_at: now,
+      updated_at: now,
     }
 
     const updatedBookmarks = [newBookmark, ...bookmarks]
+    const storage = this.getStorage()
+    const metadata = storage.metadata
+    storage.bookmarks = updatedBookmarks
+    storage.metadata = {
+      ...metadata,
+      totalBookmarks: updatedBookmarks.length,
+      lastUpdate: now,
+    }
 
-    if (this.safeSet(LEGACY_STORAGE_KEYS.BOOKMARKS, updatedBookmarks)) {
-      await this.updateMetadata()
+    if (this.setStorage(storage)) {
       return newBookmark
     }
 
