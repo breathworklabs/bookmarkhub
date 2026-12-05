@@ -535,18 +535,31 @@ class LocalStorageService {
     metadata: AppMetadata
     exportedAt: string
     version: string
+    views?: unknown[]
+    tagCategories?: {
+      categories: unknown[]
+      tagCategoryMappings: Record<string, string>
+    }
+    settings?: Record<string, unknown>
   }> {
-    const [bookmarks, metadata] =
-      await Promise.all([
-        this.getBookmarks(),
-        this.getMetadata(),
-      ])
+    const [bookmarks, metadata] = await Promise.all([
+      this.getBookmarks(),
+      this.getMetadata(),
+    ])
+
+    const consolidated = this.getStorage()
+    const views = this.readJsonArray('bookmarkhub_views')
+    const tagCategories = this.readTagCategories()
+    const settings = this.readSettings(consolidated.extensionSettings)
 
     return {
       bookmarks,
       metadata,
       exportedAt: new Date().toISOString(),
-      version: '2.0.0',
+      version: '3.0.0',
+      views,
+      tagCategories,
+      settings,
     }
   }
 
@@ -554,6 +567,12 @@ class LocalStorageService {
     bookmarks?: StoredBookmark[]
     metadata?: AppMetadata
     version?: string
+    views?: unknown[]
+    tagCategories?: {
+      categories: unknown[]
+      tagCategoryMappings: Record<string, string>
+    }
+    settings?: Record<string, unknown>
   }): Promise<void> {
     try {
       if (data.bookmarks) {
@@ -569,11 +588,106 @@ class LocalStorageService {
         this.safeSet(LEGACY_STORAGE_KEYS.METADATA, data.metadata)
       }
 
+      if (data.views) {
+        localStorage.setItem('bookmarkhub_views', JSON.stringify(data.views))
+      }
+
+      if (data.tagCategories) {
+        localStorage.setItem(
+          'tag-categories-storage',
+          JSON.stringify({ state: data.tagCategories, version: 1 })
+        )
+      }
+
+      if (data.settings) {
+        const storage = this.getStorage()
+        const current = this.readSettings(storage.extensionSettings)
+        storage.extensionSettings = {
+          state: {
+            ...current,
+            ...(data.settings.extension &&
+            typeof data.settings.extension === 'object'
+              ? { extension: data.settings.extension }
+              : {}),
+            ...(data.settings.display &&
+            typeof data.settings.display === 'object'
+              ? { display: data.settings.display }
+              : {}),
+            ...(data.settings.privacy &&
+            typeof data.settings.privacy === 'object'
+              ? { privacy: data.settings.privacy }
+              : {}),
+          },
+          version: 0,
+        }
+        if (!this.setStorage(storage)) {
+          throw new Error('Failed to save imported settings')
+        }
+      }
+
       await this.updateMetadata()
     } catch (error) {
       throw new Error(
         `Failed to import data: ${error instanceof Error ? error.message : 'Unknown error'}`
       )
+    }
+  }
+
+  private readJsonArray(key: string): unknown[] | undefined {
+    try {
+      const value = localStorage.getItem(key)
+      if (!value) return undefined
+      const parsed = JSON.parse(value)
+      return Array.isArray(parsed) ? parsed : undefined
+    } catch (error) {
+      logger.warn(`Failed to read backup data from ${key}`, error)
+      return undefined
+    }
+  }
+
+  private readTagCategories():
+    | { categories: unknown[]; tagCategoryMappings: Record<string, string> }
+    | undefined {
+    try {
+      const value = localStorage.getItem('tag-categories-storage')
+      if (!value) return undefined
+      const parsed = JSON.parse(value)
+      const state = parsed?.state || parsed
+      if (
+        Array.isArray(state?.categories) &&
+        state.tagCategoryMappings &&
+        typeof state.tagCategoryMappings === 'object' &&
+        !Array.isArray(state.tagCategoryMappings)
+      ) {
+        return {
+          categories: state.categories,
+          tagCategoryMappings: state.tagCategoryMappings,
+        }
+      }
+    } catch (error) {
+      logger.warn('Failed to read tag categories for backup', error)
+    }
+    return undefined
+  }
+
+  private readSettings(value: unknown): {
+    extension?: Record<string, unknown>
+    display?: Record<string, unknown>
+    privacy?: Record<string, unknown>
+  } {
+    if (!value || typeof value !== 'object') return {}
+    const stored = value as { state?: Record<string, unknown> }
+    const state = stored.state || (value as Record<string, unknown>)
+    return {
+      ...(state.extension
+        ? { extension: state.extension as Record<string, unknown> }
+        : {}),
+      ...(state.display
+        ? { display: state.display as Record<string, unknown> }
+        : {}),
+      ...(state.privacy
+        ? { privacy: state.privacy as Record<string, unknown> }
+        : {}),
     }
   }
 

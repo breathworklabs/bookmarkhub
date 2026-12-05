@@ -44,6 +44,18 @@ export const createDataManagementActions = (set: StoreSet, get: StoreGet) => ({
       }
 
       await localStorageService.importData(data)
+      if (data.views) {
+        const { useViewStore } = await import('@/store/viewStore')
+        useViewStore.getState().loadViews()
+      }
+      if (data.tagCategories) {
+        const { useTagCategoriesStore } =
+          await import('@/store/tagCategoriesStore')
+        await useTagCategoriesStore.persist.rehydrate()
+      }
+      if (data.settings) {
+        await useSettingsStore.persist.rehydrate()
+      }
       await get().loadBookmarks()
 
       localStorageService.setHasBeenCleared(false)
