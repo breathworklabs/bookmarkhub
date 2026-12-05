@@ -23,6 +23,13 @@ const LEGACY_STORAGE_KEYS = {
   METADATA: 'x-bookmark-manager-metadata',
 } as const
 
+class StorageMigrationError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'StorageMigrationError'
+  }
+}
+
 // Consolidated storage structure
 interface ConsolidatedStorage {
   bookmarks: StoredBookmark[]
@@ -113,6 +120,9 @@ class LocalStorageService {
       }
       return JSON.parse(item)
     } catch (error) {
+      if (error instanceof StorageMigrationError) {
+        throw error
+      }
       logger.error('Failed to parse localStorage:', error)
       return this.getDefaultStorage()
     }
@@ -193,7 +203,18 @@ class LocalStorageService {
 
       const persistedData = localStorage.getItem(STORAGE_KEY)
       if (persistedData !== serializedData) {
-        throw new Error('Consolidated storage did not match migrated data')
+        // The legacy source remains intact. Remove a partial or stale
+        // destination if possible so the next read can retry the migration.
+        try {
+          if (persistedData !== null) {
+            localStorage.removeItem(STORAGE_KEY)
+          }
+        } catch (error) {
+          logger.warn('Failed to clear unverified consolidated storage:', error)
+        }
+        throw new StorageMigrationError(
+          'Consolidated storage did not match migrated data'
+        )
       }
 
       JSON.parse(persistedData)
@@ -213,10 +234,12 @@ class LocalStorageService {
       return consolidatedData
     } catch (error) {
       logger.error('Failed to migrate legacy storage:', error)
-      // Propagate the failure so getStorage does not persist an empty default
-      // over the legacy data. The outer read handler returns a temporary
-      // default state while retaining the legacy keys for a later retry.
-      throw error
+      // Propagate the failure so reads and writes cannot persist an empty
+      // default over the legacy data. A later call can retry the migration.
+      if (error instanceof StorageMigrationError) throw error
+      throw new StorageMigrationError('Failed to migrate legacy storage', {
+        cause: error,
+      })
     }
   }
 
