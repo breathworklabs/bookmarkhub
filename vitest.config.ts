@@ -21,6 +21,7 @@ export default defineConfig({
       '**/{karma,rollup,webpack,vite,vitest,jest,ava,babel,nyc,cypress,tsup,build}.config.*',
       '**/tests/e2e/**', // Exclude Playwright e2e tests
       '**/chrome-extension/**', // Exclude Chrome extension Playwright tests
+      '**/workers/share-api/**', // Worker tests run in Cloudflare's local runtime
     ],
     coverage: {
       provider: 'v8',
