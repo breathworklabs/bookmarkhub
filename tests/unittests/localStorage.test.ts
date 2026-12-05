@@ -394,6 +394,21 @@ describe('LocalStorageService', () => {
       })
       // Settings are now managed by settingsStore, not in consolidated storage
     })
+
+    it('should report when imported bookmarks cannot be saved', async () => {
+      localStorageMock.setItem.mockImplementation((key, value) => {
+        if (key === 'x-bookmark-manager-data') {
+          throw new Error('QuotaExceededError')
+        }
+        mockStorage[key] = value
+      })
+
+      await expect(
+        service.importData({ bookmarks: [] })
+      ).rejects.toThrow(
+        'Failed to import data: Failed to save imported data to localStorage'
+      )
+    })
   })
 
   describe('Error Handling', () => {

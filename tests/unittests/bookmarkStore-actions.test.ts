@@ -116,4 +116,46 @@ describe('bookmarkStore actions', () => {
     await useBookmarkStore.getState().toggleArchiveBookmark(7)
     expect(useBookmarkStore.getState().bookmarks[0]?.is_archived).toBe(true)
   })
+
+  it('reports partial X imports and reloads bookmarks saved before a failure', async () => {
+    const savedBookmark = makeStored({ id: 8, title: 'Saved tweet' })
+    const createBookmark = vi
+      .spyOn(localStorageService, 'createBookmark')
+      .mockRejectedValueOnce(new Error('Storage is full'))
+      .mockResolvedValueOnce(savedBookmark)
+    const reloadBookmarks = vi
+      .spyOn(useBookmarkStore.getState(), 'loadBookmarks')
+      .mockResolvedValue(undefined)
+
+    await useBookmarkStore.getState().importXBookmarks([
+      {
+        id: 1,
+        display_name: 'Author',
+        username: 'author',
+        text: 'First tweet',
+        url: 'https://x.com/author/status/1',
+        tweet_id: '1',
+        tweet_date: '2025-01-01T00:00:00.000Z',
+        extracted_at: '2025-01-01T00:00:00.000Z',
+        timestamp: '2025-01-01T00:00:00.000Z',
+      },
+      {
+        id: 2,
+        display_name: 'Author',
+        username: 'author',
+        text: 'Second tweet',
+        url: 'https://x.com/author/status/2',
+        tweet_id: '2',
+        tweet_date: '2025-01-01T00:00:00.000Z',
+        extracted_at: '2025-01-01T00:00:00.000Z',
+        timestamp: '2025-01-01T00:00:00.000Z',
+      },
+    ])
+
+    expect(createBookmark).toHaveBeenCalledTimes(2)
+    expect(reloadBookmarks).toHaveBeenCalledOnce()
+    expect(useBookmarkStore.getState().error).toContain(
+      'Imported 1 of 2 bookmarks. 1 failed'
+    )
+  })
 })

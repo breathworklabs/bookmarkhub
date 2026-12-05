@@ -517,7 +517,9 @@ class LocalStorageService {
       maxStorage: currentMetadata.maxStorage,
     }
 
-    this.safeSet(LEGACY_STORAGE_KEYS.METADATA, updatedMetadata)
+    if (!this.safeSet(LEGACY_STORAGE_KEYS.METADATA, updatedMetadata)) {
+      throw new Error('Failed to save bookmark metadata to localStorage')
+    }
   }
 
   async getMetadata(): Promise<AppMetadata> {
@@ -556,20 +558,29 @@ class LocalStorageService {
     version?: string
   }): Promise<void> {
     try {
+      const storage = this.getStorage()
+
       if (data.bookmarks) {
-        const updatedBookmarks = data.bookmarks.map((bookmark) => ({
+        storage.bookmarks = data.bookmarks.map((bookmark) => ({
           ...bookmark,
           collections: bookmark.collections || ['uncategorized'],
           primaryCollection: bookmark.primaryCollection || 'uncategorized',
         }))
-        this.safeSet(LEGACY_STORAGE_KEYS.BOOKMARKS, updatedBookmarks)
       }
 
       if (data.metadata) {
-        this.safeSet(LEGACY_STORAGE_KEYS.METADATA, data.metadata)
+        storage.metadata = data.metadata
       }
 
-      await this.updateMetadata()
+      storage.metadata = {
+        ...storage.metadata,
+        totalBookmarks: storage.bookmarks.length,
+        lastUpdate: new Date().toISOString(),
+      }
+
+      if (!this.setStorage(storage)) {
+        throw new Error('Failed to save imported data to localStorage')
+      }
     } catch (error) {
       throw new Error(
         `Failed to import data: ${error instanceof Error ? error.message : 'Unknown error'}`
