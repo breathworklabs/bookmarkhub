@@ -1,4 +1,12 @@
-import { ChakraProvider, Box, Spinner, Text, VStack } from '@chakra-ui/react'
+import {
+  ChakraProvider,
+  Box,
+  Spinner,
+  Text,
+  VStack,
+  Heading,
+  Button,
+} from '@chakra-ui/react'
 import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { useEffect } from 'react'
@@ -23,6 +31,7 @@ import { ThemeProvider } from './contexts/ThemeContext'
 import { useSettingsStore } from './store/settingsStore'
 import { chakraTheme } from './styles/chakraTheme'
 import { useBookmarkStore } from './store/bookmarkStore'
+import { localStorageService } from './lib/localStorage'
 
 declare global {
   interface Window {
@@ -92,10 +101,35 @@ function App() {
 }
 
 function AppContent() {
-  const { isLoading, error, hasExistingBookmarks } = useInitializeApp()
+  const { isLoading, error, hasExistingBookmarks, hasCorruptedStorage } =
+    useInitializeApp()
   const navigate = useNavigate()
   const hasSeenSplash = useSettingsStore((state) => state.hasSeenSplash)
   const setHasSeenSplash = useSettingsStore((state) => state.setHasSeenSplash)
+
+  const downloadCorruptedBackup = () => {
+    const raw = localStorageService.getCorruptedStorage()
+    if (raw === null) return
+    const blob = new Blob([raw], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `bookmarkhub-recovery-${new Date().toISOString().slice(0, 10)}.json`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  const clearCorruptedStorage = async () => {
+    if (
+      !window.confirm(
+        'Clear the unreadable local data and start fresh? Download a recovery copy first if you may need it.'
+      )
+    ) {
+      return
+    }
+    await localStorageService.clearAllData()
+    window.location.reload()
+  }
 
   // One-time migration: move hasSeenSplash from old localStorage to consolidated storage
   useEffect(() => {
@@ -149,6 +183,39 @@ function AppContent() {
           <Text color="var(--color-text-primary)" fontSize="sm">
             Loading your bookmarks...
           </Text>
+        </VStack>
+      </Box>
+    )
+  }
+
+  if (hasCorruptedStorage) {
+    return (
+      <Box
+        minH="100vh"
+        display="flex"
+        alignItems="center"
+        justifyContent="center"
+        p={6}
+        bg="var(--color-bg-primary)"
+      >
+        <VStack gap={5} maxW="520px" textAlign="center">
+          <Heading size="lg" color="var(--color-error)">
+            Bookmark data needs recovery
+          </Heading>
+          <Text color="var(--color-text-primary)">
+            BookmarkHub cannot read its saved data. It has been preserved, and
+            syncing is paused until you recover it or choose to start fresh.
+          </Text>
+          <Button onClick={downloadCorruptedBackup} colorPalette="blue">
+            Download recovery copy
+          </Button>
+          <Button
+            onClick={clearCorruptedStorage}
+            variant="outline"
+            colorPalette="red"
+          >
+            Clear unreadable data and restart
+          </Button>
         </VStack>
       </Box>
     )

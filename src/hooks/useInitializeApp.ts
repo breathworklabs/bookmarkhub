@@ -13,6 +13,7 @@ export const useInitializeApp = () => {
     boolean | null
   >(null)
   const [isInitializing, setIsInitializing] = useState(false)
+  const [hasCorruptedStorage, setHasCorruptedStorage] = useState(false)
   const isLoading = useBookmarkStore((state) => state.isLoading)
   const error = useBookmarkStore((state) => state.error)
   const bookmarks = useBookmarkStore((state) => state.bookmarks)
@@ -33,6 +34,13 @@ export const useInitializeApp = () => {
     // First, synchronously check if we have existing bookmarks
     const checkExistingBookmarks = async () => {
       try {
+        const recoverableRawStorage = localStorageService.getCorruptedStorage()
+        if (recoverableRawStorage !== null) {
+          setHasCorruptedStorage(true)
+          setHasExistingBookmarks(false)
+          return
+        }
+
         // Direct synchronous localStorage check from consolidated storage
         const stored = localStorage.getItem('x-bookmark-manager-data')
         const data = stored ? JSON.parse(stored) : null
@@ -116,6 +124,11 @@ export const useInitializeApp = () => {
   }, [])
 
   useEffect(() => {
+    if (localStorageService.getCorruptedStorage() !== null) {
+      logger.warn('Extension import paused because saved data needs recovery')
+      return
+    }
+
     const urlParams = new URLSearchParams(window.location.search)
     if (urlParams.has('import')) {
       localStorageService.setHasBeenCleared(false)
@@ -194,6 +207,11 @@ export const useInitializeApp = () => {
 
   // Auto-sync: Request bookmarks from extension when app opens
   useEffect(() => {
+    if (localStorageService.getCorruptedStorage() !== null) {
+      logger.warn('Auto-sync paused because saved bookmark data needs recovery')
+      return
+    }
+
     const autoSyncInterval =
       useSettingsStore.getState().extension.autoSyncInterval
 
@@ -262,5 +280,6 @@ export const useInitializeApp = () => {
     isLoading: showLoading,
     error,
     hasExistingBookmarks,
+    hasCorruptedStorage,
   }
 }

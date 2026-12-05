@@ -13,6 +13,7 @@ import { logger } from './logger'
 
 // Single storage key for consolidated structure
 const STORAGE_KEY = 'x-bookmark-manager-data'
+const CORRUPTED_STORAGE_ERROR = 'BookmarkHub storage is corrupted'
 
 // Legacy keys for migration
 const LEGACY_STORAGE_KEYS = {
@@ -92,6 +93,27 @@ class LocalStorageService {
     return false
   }
 
+  private parseStorage(item: string): ConsolidatedStorage {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(item)
+    } catch (error) {
+      logger.error('Failed to parse localStorage:', error)
+      throw new Error(CORRUPTED_STORAGE_ERROR)
+    }
+
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      !Array.isArray((parsed as Partial<ConsolidatedStorage>).bookmarks)
+    ) {
+      throw new Error(CORRUPTED_STORAGE_ERROR)
+    }
+
+    return parsed as ConsolidatedStorage
+  }
+
   // Get the entire consolidated storage
   private getStorage(): ConsolidatedStorage {
     if (!this.isAvailable()) {
@@ -109,9 +131,12 @@ class LocalStorageService {
         }
         return storage
       }
-      return JSON.parse(item)
+      return this.parseStorage(item)
     } catch (error) {
-      logger.error('Failed to parse localStorage:', error)
+      if (error instanceof Error && error.message === CORRUPTED_STORAGE_ERROR) {
+        throw error
+      }
+      logger.error('Failed to read localStorage:', error)
       return this.getDefaultStorage()
     }
   }
@@ -124,11 +149,35 @@ class LocalStorageService {
     }
 
     try {
+      const current = localStorage.getItem(STORAGE_KEY)
+      if (current !== null) {
+        // Never replace data the app cannot read. The Chrome extension shares
+        // this key and also expects the consolidated JSON shape.
+        this.parseStorage(current)
+      }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
       return true
     } catch (error) {
       logger.error('Failed to save to localStorage:', error)
       return false
+    }
+  }
+
+  getCorruptedStorage(): string | null {
+    try {
+      const item = localStorage.getItem(STORAGE_KEY)
+      if (item === null) return null
+      this.parseStorage(item)
+      return null
+    } catch (error) {
+      if (error instanceof Error && error.message === CORRUPTED_STORAGE_ERROR) {
+        try {
+          return localStorage.getItem(STORAGE_KEY)
+        } catch {
+          return null
+        }
+      }
+      return null
     }
   }
 
@@ -536,11 +585,10 @@ class LocalStorageService {
     exportedAt: string
     version: string
   }> {
-    const [bookmarks, metadata] =
-      await Promise.all([
-        this.getBookmarks(),
-        this.getMetadata(),
-      ])
+    const [bookmarks, metadata] = await Promise.all([
+      this.getBookmarks(),
+      this.getMetadata(),
+    ])
 
     return {
       bookmarks,
