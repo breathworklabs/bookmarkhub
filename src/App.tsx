@@ -9,7 +9,7 @@ import {
 } from '@chakra-ui/react'
 import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
-import { useEffect } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import XBookmarkManager from './components/XBookmarkManager'
 import OnboardingScreen from './components/OnboardingScreen'
 import SplashPage from './components/SplashPage'
@@ -46,6 +46,61 @@ if (import.meta.env.DEV) {
 // Wrap Router with Sentry for better error tracking
 const SentryRoutes = Sentry.withSentryRouting(Routes)
 
+function StorageRecoveryGate({ children }: { children: ReactNode }) {
+  const [rawStorage] = useState(() => localStorageService.getCorruptedStorage())
+
+  if (rawStorage === null) return children
+
+  const downloadRecoveryCopy = () => {
+    const blob = new Blob([rawStorage], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `bookmarkhub-recovery-${new Date().toISOString().slice(0, 10)}.json`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  const clearAndRestart = async () => {
+    if (
+      !window.confirm(
+        'Clear the unreadable local data and start fresh? Download a recovery copy first if you may need it.'
+      )
+    ) {
+      return
+    }
+    await localStorageService.clearAllData()
+    window.location.reload()
+  }
+
+  return (
+    <Box
+      minH="100vh"
+      display="flex"
+      alignItems="center"
+      justifyContent="center"
+      p={6}
+      bg="var(--color-bg-primary)"
+    >
+      <VStack gap={5} maxW="520px" textAlign="center">
+        <Heading size="lg" color="var(--color-error)">
+          Bookmark data needs recovery
+        </Heading>
+        <Text color="var(--color-text-primary)">
+          BookmarkHub cannot read its saved data. It has been preserved, and
+          syncing is paused until you recover it or choose to start fresh.
+        </Text>
+        <Button onClick={downloadRecoveryCopy} colorPalette="blue">
+          Download recovery copy
+        </Button>
+        <Button onClick={clearAndRestart} variant="outline" colorPalette="red">
+          Clear unreadable data and restart
+        </Button>
+      </VStack>
+    </Box>
+  )
+}
+
 function App() {
   return (
     <ChakraProvider value={chakraTheme}>
@@ -75,23 +130,25 @@ function App() {
           />
           <ErrorBoundary context="App">
             <ModalProvider>
-              <SentryRoutes>
-                <Route path="/" element={<AppContent />} />
-                <Route path="/welcome" element={<SplashPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
-                <Route path="/trash" element={<TrashView />} />
-                <Route path="/shared" element={<SharedView />} />
-                <Route path="/help" element={<HelpPage />} />
-                <Route
-                  path="/upcoming-features"
-                  element={<UpcomingFeaturesPage />}
-                />
-                <Route path="/changelog" element={<ChangelogPage />} />
-                <Route path="/s/:shareId" element={<SharedViewPage />} />
-                <Route path="/terms" element={<TermsOfService />} />
-                <Route path="/privacy" element={<PrivacyPolicy />} />
-                <Route path="/cookies" element={<CookiePolicy />} />
-              </SentryRoutes>
+              <StorageRecoveryGate>
+                <SentryRoutes>
+                  <Route path="/" element={<AppContent />} />
+                  <Route path="/welcome" element={<SplashPage />} />
+                  <Route path="/settings" element={<SettingsPage />} />
+                  <Route path="/trash" element={<TrashView />} />
+                  <Route path="/shared" element={<SharedView />} />
+                  <Route path="/help" element={<HelpPage />} />
+                  <Route
+                    path="/upcoming-features"
+                    element={<UpcomingFeaturesPage />}
+                  />
+                  <Route path="/changelog" element={<ChangelogPage />} />
+                  <Route path="/s/:shareId" element={<SharedViewPage />} />
+                  <Route path="/terms" element={<TermsOfService />} />
+                  <Route path="/privacy" element={<PrivacyPolicy />} />
+                  <Route path="/cookies" element={<CookiePolicy />} />
+                </SentryRoutes>
+              </StorageRecoveryGate>
             </ModalProvider>
           </ErrorBoundary>
         </BrowserRouter>
@@ -101,35 +158,10 @@ function App() {
 }
 
 function AppContent() {
-  const { isLoading, error, hasExistingBookmarks, hasCorruptedStorage } =
-    useInitializeApp()
+  const { isLoading, error, hasExistingBookmarks } = useInitializeApp()
   const navigate = useNavigate()
   const hasSeenSplash = useSettingsStore((state) => state.hasSeenSplash)
   const setHasSeenSplash = useSettingsStore((state) => state.setHasSeenSplash)
-
-  const downloadCorruptedBackup = () => {
-    const raw = localStorageService.getCorruptedStorage()
-    if (raw === null) return
-    const blob = new Blob([raw], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `bookmarkhub-recovery-${new Date().toISOString().slice(0, 10)}.json`
-    link.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
-
-  const clearCorruptedStorage = async () => {
-    if (
-      !window.confirm(
-        'Clear the unreadable local data and start fresh? Download a recovery copy first if you may need it.'
-      )
-    ) {
-      return
-    }
-    await localStorageService.clearAllData()
-    window.location.reload()
-  }
 
   // One-time migration: move hasSeenSplash from old localStorage to consolidated storage
   useEffect(() => {
@@ -183,39 +215,6 @@ function AppContent() {
           <Text color="var(--color-text-primary)" fontSize="sm">
             Loading your bookmarks...
           </Text>
-        </VStack>
-      </Box>
-    )
-  }
-
-  if (hasCorruptedStorage) {
-    return (
-      <Box
-        minH="100vh"
-        display="flex"
-        alignItems="center"
-        justifyContent="center"
-        p={6}
-        bg="var(--color-bg-primary)"
-      >
-        <VStack gap={5} maxW="520px" textAlign="center">
-          <Heading size="lg" color="var(--color-error)">
-            Bookmark data needs recovery
-          </Heading>
-          <Text color="var(--color-text-primary)">
-            BookmarkHub cannot read its saved data. It has been preserved, and
-            syncing is paused until you recover it or choose to start fresh.
-          </Text>
-          <Button onClick={downloadCorruptedBackup} colorPalette="blue">
-            Download recovery copy
-          </Button>
-          <Button
-            onClick={clearCorruptedStorage}
-            variant="outline"
-            colorPalette="red"
-          >
-            Clear unreadable data and restart
-          </Button>
         </VStack>
       </Box>
     )

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { logger } from '@/lib/logger'
 import { persist } from 'zustand/middleware'
+import { localStorageService } from '@/lib/localStorage'
 
 export interface ExtensionSettings {
   autoSyncInterval: 'off' | '5min' | '15min' | '30min' | '1hour' | 'manual'
@@ -223,6 +224,10 @@ const consolidatedStorage = {
     value: { state: SettingsState; version?: number }
   ): void => {
     try {
+      if (localStorageService.getCorruptedStorage() !== null) {
+        logger.warn('Skipping settings write while bookmark data needs recovery')
+        return
+      }
       const data = localStorage.getItem('x-bookmark-manager-data')
       const parsed = data
         ? JSON.parse(data)
@@ -243,6 +248,10 @@ const consolidatedStorage = {
   },
   removeItem: (_name: string): void => {
     try {
+      if (localStorageService.getCorruptedStorage() !== null) {
+        logger.warn('Skipping settings removal while bookmark data needs recovery')
+        return
+      }
       const data = localStorage.getItem('x-bookmark-manager-data')
       if (data) {
         const parsed = JSON.parse(data)

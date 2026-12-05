@@ -426,6 +426,13 @@ describe('LocalStorageService', () => {
       expect(service.getCorruptedStorage()).toBeNull()
     })
 
+    it('classifies parseable JSON with an invalid storage shape as corrupted', () => {
+      mockStorage['x-bookmark-manager-data'] = '{}'
+
+      expect(service.getCorruptedStorage()).toBe('{}')
+      expect(mockStorage['x-bookmark-manager-data']).toBe('{}')
+    })
+
     it('should throw error when bookmark not found for update', async () => {
       localStorageMock.getItem.mockReturnValue(
         createConsolidatedStorage({ bookmarks: [] })
