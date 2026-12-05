@@ -307,7 +307,6 @@ describe('LocalStorageService', () => {
       expect(result).toHaveLength(1)
       expect(result[0].title).toBe('Starred Bookmark')
     })
-
   })
 
   // Settings operations removed - now managed by settingsStore
@@ -409,21 +408,44 @@ describe('LocalStorageService', () => {
     it('should handle JSON parse errors', async () => {
       localStorageMock.getItem.mockReturnValue('invalid json')
 
-      const result = await service.getBookmarks()
-      expect(result).toEqual([])
+      await expect(service.getBookmarks()).rejects.toThrow(
+        'BookmarkHub storage is corrupted'
+      )
+    })
+
+    it('preserves unreadable consolidated data and exposes a recovery copy', async () => {
+      const originalData = '{broken data from extension'
+      mockStorage['x-bookmark-manager-data'] = originalData
+
+      expect(service.getCorruptedStorage()).toBe(originalData)
+      await expect(service.createBookmark(sampleBookmark)).rejects.toThrow()
+      expect(mockStorage['x-bookmark-manager-data']).toBe(originalData)
+    })
+
+    it('does not classify a valid consolidated document as corrupted', () => {
+      expect(service.getCorruptedStorage()).toBeNull()
+    })
+
+    it('classifies parseable JSON with an invalid storage shape as corrupted', () => {
+      mockStorage['x-bookmark-manager-data'] = '{}'
+
+      expect(service.getCorruptedStorage()).toBe('{}')
+      expect(mockStorage['x-bookmark-manager-data']).toBe('{}')
     })
 
     it('should throw error when bookmark not found for update', async () => {
-      localStorageMock.getItem.mockReturnValue('[]')
-
+      localStorageMock.getItem.mockReturnValue(
+        createConsolidatedStorage({ bookmarks: [] })
+      )
       await expect(
         service.updateBookmark(999, { title: 'Updated' })
       ).rejects.toThrow('Bookmark with id 999 not found')
     })
 
     it('should throw error when bookmark not found for delete', async () => {
-      localStorageMock.getItem.mockReturnValue('[]')
-
+      localStorageMock.getItem.mockReturnValue(
+        createConsolidatedStorage({ bookmarks: [] })
+      )
       await expect(service.deleteBookmark(999)).rejects.toThrow(
         'Bookmark with id 999 not found'
       )
@@ -439,9 +461,9 @@ describe('LocalStorageService', () => {
         lastUpdate: '2024-01-01T00:00:00Z',
       }
 
-      localStorageMock.getItem
-        .mockReturnValueOnce('[]') // for bookmarks
-        .mockReturnValueOnce(JSON.stringify(metadata)) // for metadata
+      mockStorage['x-bookmark-manager-data'] = createConsolidatedStorage({
+        metadata,
+      })
 
       const result = await service.getStorageInfo()
 
