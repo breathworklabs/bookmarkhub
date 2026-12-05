@@ -19,10 +19,24 @@ const SHARE_BASE_URL =
 export async function createShare(
   request: CreateShareRequest
 ): Promise<CreateShareResponse> {
+  // Avoid creating a share that this app cannot later revoke when the API
+  // worker is deployed ahead of the frontend. Older workers return 404 here.
+  const capabilitiesResponse = await fetch(`${API_BASE_URL}/capabilities`)
+  if (!capabilitiesResponse.ok) {
+    throw new Error(
+      'Share service needs an update before creating revocable links'
+    )
+  }
+  const capabilities = await capabilitiesResponse.json()
+  if (capabilities?.ownerRevocation !== true || capabilities?.apiVersion < 2) {
+    throw new Error('Share service does not support owner revocation yet')
+  }
+
   const response = await fetch(`${API_BASE_URL}/share`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      'X-BookmarkHub-Share-Version': '2',
     },
     body: JSON.stringify(request),
   })
@@ -36,6 +50,11 @@ export async function createShare(
   }
 
   const data = await response.json()
+  if (typeof data.ownerSecret !== 'string' || data.ownerSecret.length < 20) {
+    throw new Error(
+      'Share service did not return an owner secret. Do not share this link; it may not be revocable.'
+    )
+  }
   return {
     id: data.id,
     shareUrl: `${SHARE_BASE_URL}/${data.id}`,
