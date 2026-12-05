@@ -535,18 +535,31 @@ class LocalStorageService {
     metadata: AppMetadata
     exportedAt: string
     version: string
+    views?: unknown[]
+    tagCategories?: {
+      categories: unknown[]
+      tagCategoryMappings: Record<string, string>
+    }
+    settings?: Record<string, unknown>
   }> {
-    const [bookmarks, metadata] =
-      await Promise.all([
-        this.getBookmarks(),
-        this.getMetadata(),
-      ])
+    const [bookmarks, metadata] = await Promise.all([
+      this.getBookmarks(),
+      this.getMetadata(),
+    ])
+
+    const consolidated = this.getStorage()
+    const views = this.readJsonArray('bookmarkhub_views')
+    const tagCategories = this.readTagCategories()
+    const settings = this.readSettings(consolidated.extensionSettings)
 
     return {
       bookmarks,
       metadata,
       exportedAt: new Date().toISOString(),
-      version: '2.0.0',
+      version: '3.0.0',
+      views,
+      tagCategories,
+      settings,
     }
   }
 
@@ -554,26 +567,195 @@ class LocalStorageService {
     bookmarks?: StoredBookmark[]
     metadata?: AppMetadata
     version?: string
+    views?: unknown[]
+    tagCategories?: {
+      categories: unknown[]
+      tagCategoryMappings: Record<string, string>
+    }
+    settings?: Record<string, unknown>
   }): Promise<void> {
+    const viewsKey = 'bookmarkhub_views'
+    const tagCategoriesKey = 'tag-categories-storage'
+    const transactionKeys = [
+      STORAGE_KEY,
+      ...Object.values(LEGACY_STORAGE_KEYS),
+      viewsKey,
+      tagCategoriesKey,
+    ]
+    let before: Map<string, string | null> | undefined
+
     try {
+      // Capture every key that import or lazy migration may modify so a failed
+      // multi-key restore can return storage to its exact prior state.
+      before = new Map(
+        transactionKeys.map((key) => [key, localStorage.getItem(key)])
+      )
+      const storage = this.getStorage()
+
       if (data.bookmarks) {
-        const updatedBookmarks = data.bookmarks.map((bookmark) => ({
+        storage.bookmarks = data.bookmarks.map((bookmark) => ({
           ...bookmark,
           collections: bookmark.collections || ['uncategorized'],
           primaryCollection: bookmark.primaryCollection || 'uncategorized',
         }))
-        this.safeSet(LEGACY_STORAGE_KEYS.BOOKMARKS, updatedBookmarks)
       }
 
       if (data.metadata) {
-        this.safeSet(LEGACY_STORAGE_KEYS.METADATA, data.metadata)
+        storage.metadata = { ...storage.metadata, ...data.metadata }
       }
 
-      await this.updateMetadata()
+      storage.metadata = {
+        ...storage.metadata,
+        totalBookmarks: storage.bookmarks.length,
+        lastUpdate: new Date().toISOString(),
+      }
+
+      if (data.settings) {
+        const currentValue = storage.extensionSettings
+        const currentObject =
+          currentValue && typeof currentValue === 'object'
+            ? (currentValue as Record<string, unknown>)
+            : {}
+        const wrappedState =
+          currentObject.state && typeof currentObject.state === 'object'
+            ? (currentObject.state as Record<string, unknown>)
+            : currentObject
+        const nextState = { ...wrappedState }
+
+        for (const section of ['extension', 'display', 'privacy'] as const) {
+          const importedSection = data.settings[section]
+          if (
+            importedSection &&
+            typeof importedSection === 'object' &&
+            !Array.isArray(importedSection)
+          ) {
+            const existingSection = nextState[section]
+            nextState[section] = {
+              ...(existingSection && typeof existingSection === 'object'
+                ? (existingSection as Record<string, unknown>)
+                : {}),
+              ...(importedSection as Record<string, unknown>),
+            }
+          }
+        }
+
+        storage.extensionSettings = currentObject.state
+          ? { ...currentObject, state: nextState }
+          : nextState
+      }
+
+      if (!this.setStorage(storage)) {
+        throw new Error('Failed to save bookmarks, metadata, or settings')
+      }
+
+      if (data.views) {
+        localStorage.setItem(viewsKey, JSON.stringify(data.views))
+      }
+
+      if (data.tagCategories) {
+        localStorage.setItem(
+          tagCategoriesKey,
+          JSON.stringify({ state: data.tagCategories, version: 1 })
+        )
+      }
     } catch (error) {
+      const rollbackFailures: string[] = []
+      if (before) {
+        for (const key of [...transactionKeys].reverse()) {
+          const previousValue = before.get(key) ?? null
+          try {
+            const currentValue = localStorage.getItem(key)
+            // Avoid unnecessary writes when the failed operation did not
+            // change this key, especially when storage is full.
+            if (currentValue === previousValue) continue
+            if (previousValue === null) {
+              localStorage.removeItem(key)
+            } else {
+              localStorage.setItem(key, previousValue)
+            }
+          } catch {
+            rollbackFailures.push(key)
+          }
+        }
+
+        for (const key of transactionKeys) {
+          try {
+            if (localStorage.getItem(key) !== before.get(key)) {
+              rollbackFailures.push(key)
+            }
+          } catch {
+            rollbackFailures.push(key)
+          }
+        }
+      } else {
+        rollbackFailures.push(...transactionKeys)
+      }
+
       throw new Error(
-        `Failed to import data: ${error instanceof Error ? error.message : 'Unknown error'}`
+        `Failed to import data: ${error instanceof Error ? error.message : 'Unknown error'}. ${
+          rollbackFailures.length === 0
+            ? 'The previous data was restored.'
+            : `Partial restore may remain; rollback could not be verified for: ${rollbackFailures.join(', ')}.`
+        }`
       )
+    }
+  }
+
+  private readJsonArray(key: string): unknown[] | undefined {
+    try {
+      const value = localStorage.getItem(key)
+      if (!value) return undefined
+      const parsed = JSON.parse(value)
+      return Array.isArray(parsed) ? parsed : undefined
+    } catch (error) {
+      logger.warn(`Failed to read backup data from ${key}`, error)
+      return undefined
+    }
+  }
+
+  private readTagCategories():
+    | { categories: unknown[]; tagCategoryMappings: Record<string, string> }
+    | undefined {
+    try {
+      const value = localStorage.getItem('tag-categories-storage')
+      if (!value) return undefined
+      const parsed = JSON.parse(value)
+      const state = parsed?.state || parsed
+      if (
+        Array.isArray(state?.categories) &&
+        state.tagCategoryMappings &&
+        typeof state.tagCategoryMappings === 'object' &&
+        !Array.isArray(state.tagCategoryMappings)
+      ) {
+        return {
+          categories: state.categories,
+          tagCategoryMappings: state.tagCategoryMappings,
+        }
+      }
+    } catch (error) {
+      logger.warn('Failed to read tag categories for backup', error)
+    }
+    return undefined
+  }
+
+  private readSettings(value: unknown): {
+    extension?: Record<string, unknown>
+    display?: Record<string, unknown>
+    privacy?: Record<string, unknown>
+  } {
+    if (!value || typeof value !== 'object') return {}
+    const stored = value as { state?: Record<string, unknown> }
+    const state = stored.state || (value as Record<string, unknown>)
+    return {
+      ...(state.extension
+        ? { extension: state.extension as Record<string, unknown> }
+        : {}),
+      ...(state.display
+        ? { display: state.display as Record<string, unknown> }
+        : {}),
+      ...(state.privacy
+        ? { privacy: state.privacy as Record<string, unknown> }
+        : {}),
     }
   }
 
