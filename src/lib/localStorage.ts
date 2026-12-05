@@ -574,61 +574,129 @@ class LocalStorageService {
     }
     settings?: Record<string, unknown>
   }): Promise<void> {
+    const viewsKey = 'bookmarkhub_views'
+    const tagCategoriesKey = 'tag-categories-storage'
+    const transactionKeys = [
+      STORAGE_KEY,
+      ...Object.values(LEGACY_STORAGE_KEYS),
+      viewsKey,
+      tagCategoriesKey,
+    ]
+    let before: Map<string, string | null> | undefined
+
     try {
+      // Capture every key that import or lazy migration may modify so a failed
+      // multi-key restore can return storage to its exact prior state.
+      before = new Map(
+        transactionKeys.map((key) => [key, localStorage.getItem(key)])
+      )
+      const storage = this.getStorage()
+
       if (data.bookmarks) {
-        const updatedBookmarks = data.bookmarks.map((bookmark) => ({
+        storage.bookmarks = data.bookmarks.map((bookmark) => ({
           ...bookmark,
           collections: bookmark.collections || ['uncategorized'],
           primaryCollection: bookmark.primaryCollection || 'uncategorized',
         }))
-        this.safeSet(LEGACY_STORAGE_KEYS.BOOKMARKS, updatedBookmarks)
       }
 
       if (data.metadata) {
-        this.safeSet(LEGACY_STORAGE_KEYS.METADATA, data.metadata)
+        storage.metadata = { ...storage.metadata, ...data.metadata }
+      }
+
+      storage.metadata = {
+        ...storage.metadata,
+        totalBookmarks: storage.bookmarks.length,
+        lastUpdate: new Date().toISOString(),
+      }
+
+      if (data.settings) {
+        const currentValue = storage.extensionSettings
+        const currentObject =
+          currentValue && typeof currentValue === 'object'
+            ? (currentValue as Record<string, unknown>)
+            : {}
+        const wrappedState =
+          currentObject.state && typeof currentObject.state === 'object'
+            ? (currentObject.state as Record<string, unknown>)
+            : currentObject
+        const nextState = { ...wrappedState }
+
+        for (const section of ['extension', 'display', 'privacy'] as const) {
+          const importedSection = data.settings[section]
+          if (
+            importedSection &&
+            typeof importedSection === 'object' &&
+            !Array.isArray(importedSection)
+          ) {
+            const existingSection = nextState[section]
+            nextState[section] = {
+              ...(existingSection && typeof existingSection === 'object'
+                ? (existingSection as Record<string, unknown>)
+                : {}),
+              ...(importedSection as Record<string, unknown>),
+            }
+          }
+        }
+
+        storage.extensionSettings = currentObject.state
+          ? { ...currentObject, state: nextState }
+          : nextState
+      }
+
+      if (!this.setStorage(storage)) {
+        throw new Error('Failed to save bookmarks, metadata, or settings')
       }
 
       if (data.views) {
-        localStorage.setItem('bookmarkhub_views', JSON.stringify(data.views))
+        localStorage.setItem(viewsKey, JSON.stringify(data.views))
       }
 
       if (data.tagCategories) {
         localStorage.setItem(
-          'tag-categories-storage',
+          tagCategoriesKey,
           JSON.stringify({ state: data.tagCategories, version: 1 })
         )
       }
+    } catch (error) {
+      const rollbackFailures: string[] = []
+      if (before) {
+        for (const key of [...transactionKeys].reverse()) {
+          const previousValue = before.get(key) ?? null
+          try {
+            const currentValue = localStorage.getItem(key)
+            // Avoid unnecessary writes when the failed operation did not
+            // change this key, especially when storage is full.
+            if (currentValue === previousValue) continue
+            if (previousValue === null) {
+              localStorage.removeItem(key)
+            } else {
+              localStorage.setItem(key, previousValue)
+            }
+          } catch {
+            rollbackFailures.push(key)
+          }
+        }
 
-      if (data.settings) {
-        const storage = this.getStorage()
-        const current = this.readSettings(storage.extensionSettings)
-        storage.extensionSettings = {
-          state: {
-            ...current,
-            ...(data.settings.extension &&
-            typeof data.settings.extension === 'object'
-              ? { extension: data.settings.extension }
-              : {}),
-            ...(data.settings.display &&
-            typeof data.settings.display === 'object'
-              ? { display: data.settings.display }
-              : {}),
-            ...(data.settings.privacy &&
-            typeof data.settings.privacy === 'object'
-              ? { privacy: data.settings.privacy }
-              : {}),
-          },
-          version: 0,
+        for (const key of transactionKeys) {
+          try {
+            if (localStorage.getItem(key) !== before.get(key)) {
+              rollbackFailures.push(key)
+            }
+          } catch {
+            rollbackFailures.push(key)
+          }
         }
-        if (!this.setStorage(storage)) {
-          throw new Error('Failed to save imported settings')
-        }
+      } else {
+        rollbackFailures.push(...transactionKeys)
       }
 
-      await this.updateMetadata()
-    } catch (error) {
       throw new Error(
-        `Failed to import data: ${error instanceof Error ? error.message : 'Unknown error'}`
+        `Failed to import data: ${error instanceof Error ? error.message : 'Unknown error'}. ${
+          rollbackFailures.length === 0
+            ? 'The previous data was restored.'
+            : `Partial restore may remain; rollback could not be verified for: ${rollbackFailures.join(', ')}.`
+        }`
       )
     }
   }

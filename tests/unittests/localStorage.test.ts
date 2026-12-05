@@ -386,9 +386,20 @@ describe('LocalStorageService', () => {
         version: 1,
       })
       mockStorage['x-bookmark-manager-data'] = createConsolidatedStorage({
+        appState: {
+          hasBeenCleared: true,
+          lastImportSource: 'extension',
+          lastImportTimestamp: '2024-01-01T00:00:00Z',
+        },
         extensionSettings: {
-          state: { extension: { defaultTags: ['old'] } },
-          version: 0,
+          state: {
+            extension: { defaultTags: ['old'], customFlag: true },
+            display: { theme: 'light', customDisplayField: 'kept' },
+            privacy: { searchHistoryEnabled: true },
+            onboarding: { checklistDismissed: true },
+            hasSeenSplash: true,
+          },
+          version: 7,
         },
       })
 
@@ -422,9 +433,17 @@ describe('LocalStorageService', () => {
       })
       const saved = JSON.parse(mockStorage['x-bookmark-manager-data'])
       expect(saved.extensionSettings.state).toMatchObject({
-        extension: { defaultTags: ['restored'] },
+        extension: { defaultTags: ['restored'], customFlag: true },
         display: { theme: 'dark' },
-        privacy: { analyticsEnabled: false },
+        privacy: { analyticsEnabled: false, searchHistoryEnabled: true },
+        onboarding: { checklistDismissed: true },
+        hasSeenSplash: true,
+      })
+      expect(saved.extensionSettings.version).toBe(7)
+      expect(saved.appState).toEqual({
+        hasBeenCleared: true,
+        lastImportSource: 'extension',
+        lastImportTimestamp: '2024-01-01T00:00:00Z',
       })
 
       service.setHasBeenCleared(false)
@@ -439,7 +458,101 @@ describe('LocalStorageService', () => {
       expect(extensionVisibleData.bookmarks).toEqual([])
       expect(extensionVisibleData.extensionSettings.state.extension).toEqual({
         defaultTags: ['restored'],
+        customFlag: true,
       })
+    })
+
+    it('rolls back all storage keys if a later backup write fails', async () => {
+      mockStorage['x-bookmark-manager-data'] = createConsolidatedStorage({
+        bookmarks: [{ id: 1, title: 'Existing' }],
+      })
+      mockStorage.bookmarkhub_views = JSON.stringify([{ id: 'existing-view' }])
+      mockStorage['tag-categories-storage'] = JSON.stringify({
+        state: { categories: [{ id: 'old' }], tagCategoryMappings: {} },
+        version: 1,
+      })
+      const originalSnapshot = { ...mockStorage }
+
+      const setItem = localStorageMock.setItem.getMockImplementation()
+      let failed = false
+      localStorageMock.setItem.mockImplementation((key, value) => {
+        if (key === 'tag-categories-storage' && !failed) {
+          failed = true
+          throw new Error('simulated storage failure')
+        }
+        setItem?.(key, value)
+      })
+
+      await expect(
+        service.importData({
+          bookmarks: [],
+          views: [{ id: 'new-view' }],
+          tagCategories: {
+            categories: [{ id: 'new', name: 'New', color: '#ffffff' }],
+            tagCategoryMappings: {},
+          },
+        })
+      ).rejects.toThrow('The previous data was restored')
+
+      expect(mockStorage).toEqual(originalSnapshot)
+    })
+
+    it('checks the consolidated bookmark and metadata write', async () => {
+      mockStorage['x-bookmark-manager-data'] = createConsolidatedStorage({
+        bookmarks: [{ id: 1, title: 'Existing' }],
+      })
+      const originalSnapshot = { ...mockStorage }
+      const setItem = localStorageMock.setItem.getMockImplementation()
+      let failed = false
+      localStorageMock.setItem.mockImplementation((key, value) => {
+        if (key === 'x-bookmark-manager-data' && !failed) {
+          failed = true
+          throw new Error('simulated consolidated storage failure')
+        }
+        setItem?.(key, value)
+      })
+
+      await expect(
+        service.importData({
+          bookmarks: [],
+          metadata: {
+            version: '1.0.0',
+            totalBookmarks: 0,
+            createdAt: '2024-01-01T00:00:00Z',
+            lastUpdate: '2024-01-01T00:00:00Z',
+          },
+        })
+      ).rejects.toThrow('Failed to save bookmarks, metadata, or settings')
+
+      expect(mockStorage).toEqual(originalSnapshot)
+    })
+
+    it('reports when rollback cannot restore a changed key', async () => {
+      mockStorage['x-bookmark-manager-data'] = createConsolidatedStorage({
+        bookmarks: [{ id: 1, title: 'Existing' }],
+      })
+      mockStorage.bookmarkhub_views = JSON.stringify([{ id: 'existing-view' }])
+      const setItem = localStorageMock.setItem.getMockImplementation()
+      let viewWrites = 0
+      localStorageMock.setItem.mockImplementation((key, value) => {
+        if (key === 'bookmarkhub_views' && ++viewWrites === 2) {
+          throw new Error('simulated rollback failure')
+        }
+        if (key === 'tag-categories-storage') {
+          throw new Error('simulated later write failure')
+        }
+        setItem?.(key, value)
+      })
+
+      await expect(
+        service.importData({
+          views: [{ id: 'new-view' }],
+          tagCategories: {
+            categories: [{ id: 'new', name: 'New', color: '#ffffff' }],
+            tagCategoryMappings: {},
+          },
+        })
+      ).rejects.toThrow('Partial restore may remain')
     })
 
     it('should import data', async () => {
