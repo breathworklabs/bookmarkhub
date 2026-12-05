@@ -3,12 +3,19 @@ import { useBookmarkStore } from '../../src/store/bookmarkStore'
 import { mockBookmarks } from './test-utils'
 
 // Mock localStorage for testing
+let mockStorage: Record<string, string> = {}
 Object.defineProperty(window, 'localStorage', {
   value: {
-    getItem: vi.fn(),
-    setItem: vi.fn(),
-    removeItem: vi.fn(),
-    clear: vi.fn(),
+    getItem: vi.fn((key: string) => mockStorage[key] ?? null),
+    setItem: vi.fn((key: string, value: string) => {
+      mockStorage[key] = value
+    }),
+    removeItem: vi.fn((key: string) => {
+      delete mockStorage[key]
+    }),
+    clear: vi.fn(() => {
+      mockStorage = {}
+    }),
   },
   writable: true,
 })
@@ -34,7 +41,20 @@ describe('Bookmark Loading Logic', () => {
     // Reset localStorage mocks
     vi.clearAllMocks()
     // Reset global localStorage mock
-    ;(window.localStorage.getItem as any).mockReturnValue(null)
+    mockStorage = {}
+    ;(window.localStorage.getItem as any).mockImplementation(
+      (key: string) => mockStorage[key] ?? null
+    )
+    ;(window.localStorage.setItem as any).mockImplementation(
+      (key: string, value: string) => {
+        mockStorage[key] = value
+      }
+    )
+    ;(window.localStorage.removeItem as any).mockImplementation(
+      (key: string) => {
+        delete mockStorage[key]
+      }
+    )
   })
 
   it('should load mock data when localStorage is empty', async () => {
@@ -58,7 +78,7 @@ describe('Bookmark Loading Logic', () => {
       if (key === 'x-bookmark-manager-bookmarks') {
         return JSON.stringify(mockBookmarks)
       }
-      return null
+      return mockStorage[key] ?? null
     })
 
     // Initialize the store
@@ -81,7 +101,7 @@ describe('Bookmark Loading Logic', () => {
       if (key === 'x-bookmark-manager-bookmarks') {
         return JSON.stringify(mockBookmarks)
       }
-      return null
+      return mockStorage[key] ?? null
     })
 
     // Call loadBookmarks directly

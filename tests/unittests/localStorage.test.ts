@@ -103,6 +103,102 @@ describe('LocalStorageService', () => {
     service = new LocalStorageService()
   })
 
+  describe('Legacy storage migration', () => {
+    const legacyBookmark = {
+      id: 7,
+      ...sampleBookmark,
+      is_deleted: false,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+
+    beforeEach(() => {
+      delete mockStorage['x-bookmark-manager-data']
+      mockStorage['x-bookmark-manager-bookmarks'] = JSON.stringify([
+        legacyBookmark,
+      ])
+    })
+
+    it('keeps legacy data when writing consolidated storage fails', async () => {
+      localStorageMock.setItem.mockImplementation((key, value) => {
+        if (key === 'x-bookmark-manager-data') {
+          throw new DOMException('Storage quota exceeded', 'QuotaExceededError')
+        }
+        mockStorage[key] = value
+      })
+
+      await expect(service.getBookmarks()).rejects.toThrow(
+        'Failed to migrate legacy storage'
+      )
+
+      expect(mockStorage['x-bookmark-manager-bookmarks']).toBeDefined()
+      expect(mockStorage['x-bookmark-manager-data']).toBeUndefined()
+      expect(localStorageMock.removeItem).not.toHaveBeenCalledWith(
+        'x-bookmark-manager-bookmarks'
+      )
+    })
+
+    it('retries a transient migration failure before applying a write', async () => {
+      let failMigrationWrite = true
+      localStorageMock.setItem.mockImplementation((key, value) => {
+        if (key === 'x-bookmark-manager-data' && failMigrationWrite) {
+          failMigrationWrite = false
+          throw new DOMException('Storage quota exceeded', 'QuotaExceededError')
+        }
+        mockStorage[key] = value
+      })
+
+      await expect(service.createBookmark(sampleBookmark)).rejects.toThrow(
+        'Failed to migrate legacy storage'
+      )
+      expect(mockStorage['x-bookmark-manager-bookmarks']).toBeDefined()
+
+      await expect(service.createBookmark(sampleBookmark)).resolves.toMatchObject(
+        { title: sampleBookmark.title }
+      )
+      await expect(service.getBookmarks()).resolves.toHaveLength(2)
+      expect(JSON.parse(mockStorage['x-bookmark-manager-data']).bookmarks).toEqual(
+        expect.arrayContaining([legacyBookmark])
+      )
+    })
+
+    it('clears an unverified destination and retries from the legacy copy', async () => {
+      let mismatchMigrationWrite = true
+      localStorageMock.setItem.mockImplementation((key, value) => {
+        if (key === 'x-bookmark-manager-data' && mismatchMigrationWrite) {
+          mismatchMigrationWrite = false
+          mockStorage[key] = '{stale partial data'
+          return
+        }
+        mockStorage[key] = value
+      })
+
+      await expect(service.getBookmarks()).rejects.toThrow(
+        'Consolidated storage did not match migrated data'
+      )
+
+      expect(mockStorage['x-bookmark-manager-data']).toBeUndefined()
+      expect(mockStorage['x-bookmark-manager-bookmarks']).toBeDefined()
+
+      await expect(service.createBookmark(sampleBookmark)).resolves.toMatchObject(
+        { title: sampleBookmark.title }
+      )
+      await expect(service.getBookmarks()).resolves.toHaveLength(2)
+      expect(JSON.parse(mockStorage['x-bookmark-manager-data']).bookmarks).toEqual(
+        expect.arrayContaining([legacyBookmark])
+      )
+    })
+
+    it('removes legacy keys only after the consolidated data is persisted', async () => {
+      await expect(service.getBookmarks()).resolves.toHaveLength(1)
+
+      expect(
+        JSON.parse(mockStorage['x-bookmark-manager-data']).bookmarks
+      ).toEqual([legacyBookmark])
+      expect(mockStorage['x-bookmark-manager-bookmarks']).toBeUndefined()
+    })
+  })
+
   describe('Bookmark Operations', () => {
     it('should create a new bookmark', async () => {
       const result = await service.createBookmark(sampleBookmark)
