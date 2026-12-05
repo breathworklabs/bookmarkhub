@@ -33,6 +33,19 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Install share API dependencies
+        run: npm ci --prefix workers/share-api
+
+      - name: Test share API Worker in local Cloudflare runtime
+        run: npm test --prefix workers/share-api
+
+      - name: Typecheck share API Worker
+        run: npm run typecheck --prefix workers/share-api
+
+      - name: Validate share API Worker deployment config
+        run: npx wrangler deploy --dry-run --env=""
+        working-directory: workers/share-api
+
       - name: Build project
         run: npm run build
 
