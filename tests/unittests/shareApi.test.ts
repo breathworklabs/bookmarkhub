@@ -13,6 +13,7 @@ Object.defineProperty(navigator, 'clipboard', {
 const makeShareResponse = () => ({
   id: 'abc123',
   expiresAt: '2026-04-23T00:00:00.000Z',
+  ownerSecret: 'private-owner-secret-at-least-20-chars',
 })
 
 describe('shareApi', () => {
@@ -28,6 +29,10 @@ describe('shareApi', () => {
     it('returns share URL and id on success', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
+        json: async () => ({ apiVersion: 2, ownerRevocation: true }),
+      })
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
         json: async () => makeShareResponse(),
       })
 
@@ -40,9 +45,23 @@ describe('shareApi', () => {
       expect(result.id).toBe('abc123')
       expect(result.shareUrl).toContain('abc123')
       expect(result.expiresAt).toBe('2026-04-23T00:00:00.000Z')
+      expect(result.ownerSecret).toBe('private-owner-secret-at-least-20-chars')
+      expect(mockFetch).toHaveBeenNthCalledWith(
+        2,
+        expect.stringContaining('/share'),
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            'X-BookmarkHub-Share-Version': '2',
+          }),
+        })
+      )
     })
 
     it('throws on API error response', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ apiVersion: 2, ownerRevocation: true }),
+      })
       mockFetch.mockResolvedValueOnce({
         ok: false,
         json: async () => ({ error: 'Server error', code: 'SERVER_ERROR' }),
@@ -55,13 +74,40 @@ describe('shareApi', () => {
 
     it('throws with fallback message when error body is not JSON', async () => {
       mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ apiVersion: 2, ownerRevocation: true }),
+      })
+      mockFetch.mockResolvedValueOnce({
         ok: false,
-        json: async () => { throw new Error('not json') },
+        json: async () => {
+          throw new Error('not json')
+        },
       })
 
       await expect(
         shareApi.createShare({ name: 'Col', bookmarks: [] })
       ).rejects.toThrow('Failed to create share link')
+    })
+
+    it('does not create shares against an old worker without capability support', async () => {
+      mockFetch.mockResolvedValueOnce({ ok: false, status: 404 })
+
+      await expect(
+        shareApi.createShare({ name: 'Col', bookmarks: [] })
+      ).rejects.toThrow('Share service needs an update')
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not create shares when the worker lacks owner revocation', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ apiVersion: 1, ownerRevocation: false }),
+      })
+
+      await expect(
+        shareApi.createShare({ name: 'Col', bookmarks: [] })
+      ).rejects.toThrow('does not support owner revocation')
+      expect(mockFetch).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -100,29 +146,40 @@ describe('shareApi', () => {
         json: async () => ({ error: 'Internal error', code: 'SERVER_ERROR' }),
       })
 
-      await expect(shareApi.getShare('abc123')).rejects.toThrow('Internal error')
+      await expect(shareApi.getShare('abc123')).rejects.toThrow(
+        'Internal error'
+      )
     })
   })
 
   describe('revokeShare', () => {
     it('returns true on success', async () => {
       mockFetch.mockResolvedValueOnce({ ok: true })
-      const result = await shareApi.revokeShare('abc123')
+      const result = await shareApi.revokeShare(
+        'abc123',
+        'owner-secret-123456789012345'
+      )
       expect(result).toBe(true)
     })
 
     it('returns false on failure', async () => {
       mockFetch.mockResolvedValueOnce({ ok: false })
-      const result = await shareApi.revokeShare('abc123')
+      const result = await shareApi.revokeShare(
+        'abc123',
+        'owner-secret-123456789012345'
+      )
       expect(result).toBe(false)
     })
 
     it('sends DELETE to the correct URL', async () => {
       mockFetch.mockResolvedValueOnce({ ok: true })
-      await shareApi.revokeShare('abc123')
+      await shareApi.revokeShare('abc123', 'owner-secret-123456789012345')
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining('/share/abc123'),
-        expect.objectContaining({ method: 'DELETE' })
+        expect.objectContaining({
+          method: 'DELETE',
+          body: JSON.stringify({ ownerSecret: 'owner-secret-123456789012345' }),
+        })
       )
     })
   })
@@ -140,7 +197,9 @@ describe('shareApi', () => {
       mockClipboard.writeText.mockResolvedValueOnce(undefined)
       const result = await shareApi.copyShareUrl('https://example.com/s/abc')
       expect(result).toBe(true)
-      expect(mockClipboard.writeText).toHaveBeenCalledWith('https://example.com/s/abc')
+      expect(mockClipboard.writeText).toHaveBeenCalledWith(
+        'https://example.com/s/abc'
+      )
     })
 
     it('falls back to execCommand when clipboard API is unavailable', async () => {
@@ -155,7 +214,11 @@ describe('shareApi', () => {
 
   describe('getTwitterShareText', () => {
     it('includes collection name, bookmark count, and URL', () => {
-      const text = shareApi.getTwitterShareText('Dev Tools', 12, 'https://example.com/s/x')
+      const text = shareApi.getTwitterShareText(
+        'Dev Tools',
+        12,
+        'https://example.com/s/x'
+      )
       expect(text).toContain('Dev Tools')
       expect(text).toContain('12')
       expect(text).toContain('https://example.com/s/x')

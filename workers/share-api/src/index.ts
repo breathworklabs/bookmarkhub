@@ -121,6 +121,8 @@ interface SharedCollection {
   expiresAt: string
   maxAccess?: number
   accessCount: number
+  /** Hash of a private revocation secret. Never returned from GET /share/:id. */
+  ownerSecretHash?: string
 }
 
 interface CreateShareRequest {
@@ -150,7 +152,8 @@ function corsHeaders(origin: string): HeadersInit {
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers':
+      'Content-Type, X-BookmarkHub-Share-Version',
     'Access-Control-Max-Age': '86400',
   }
 }
@@ -222,6 +225,16 @@ async function revokeShareAccess(env: Env, id: string): Promise<void> {
   await stub.revoke(expiresAt)
 }
 
+async function hashOwnerSecret(secret: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(secret)
+  )
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, '0')
+  ).join('')
+}
+
 // Sanitize bookmark data to prevent XSS
 function sanitizeBookmark(bookmark: SharedBookmark): SharedBookmark {
   return {
@@ -264,9 +277,27 @@ export default {
       })
     }
 
+    if (request.method === 'GET' && path === '/capabilities') {
+      return jsonResponse(
+        { apiVersion: 2, ownerRevocation: true },
+        200,
+        origin
+      )
+    }
+
     // POST /share - Create new share
     if (request.method === 'POST' && path === '/share') {
       try {
+        if (request.headers.get('X-BookmarkHub-Share-Version') !== '2') {
+          return jsonResponse(
+            {
+              error: 'Update BookmarkHub before creating new share links',
+              code: 'CLIENT_UPDATE_REQUIRED',
+            },
+            426,
+            origin
+          )
+        }
         const body = (await request.json()) as CreateShareRequest
 
         // Validate request
@@ -295,6 +326,9 @@ export default {
 
         // Generate unique ID
         const id = nanoid(12)
+        // The owner secret is a separate, one-time capability. The public
+        // share ID alone must never authorize revocation.
+        const ownerSecret = nanoid(32)
 
         // Create shared collection
         const sharedCollection: SharedCollection = {
@@ -308,6 +342,7 @@ export default {
           expiresAt: calculateExpiryDate(body.expiryDays),
           maxAccess: body.maxAccess,
           accessCount: 0,
+          ownerSecretHash: await hashOwnerSecret(ownerSecret),
         }
 
         // Calculate TTL for KV (in seconds)
@@ -324,6 +359,7 @@ export default {
           {
             id,
             expiresAt: sharedCollection.expiresAt,
+            ownerSecret,
           },
           201,
           origin
@@ -362,7 +398,6 @@ export default {
         }
 
         const sharedCollection: SharedCollection = JSON.parse(data)
-
         // Check if expired by date
         if (isExpired(sharedCollection.expiresAt)) {
           await env.SHARES.delete(id)
@@ -405,7 +440,10 @@ export default {
         sharedCollection.accessCount = claim.count
         if (claim.reachedLimit) await env.SHARES.delete(id)
 
-        return jsonResponse(sharedCollection, 200, origin)
+        // Do not leak the revocation capability verifier or any owner fields.
+        const { ownerSecretHash: _ownerSecretHash, ...publicShare } =
+          sharedCollection
+        return jsonResponse(publicShare, 200, origin)
       } catch (error) {
         console.error('Error fetching share:', error)
         return jsonResponse(
@@ -429,6 +467,50 @@ export default {
       }
 
       try {
+        const body = (await request.json().catch(() => null)) as {
+          ownerSecret?: unknown
+        } | null
+        if (
+          typeof body?.ownerSecret !== 'string' ||
+          body.ownerSecret.length < 20
+        ) {
+          return jsonResponse(
+            { error: 'Owner secret is required', code: 'UNAUTHORIZED' },
+            401,
+            origin
+          )
+        }
+
+        const data = await env.SHARES.get(id)
+        if (!data) {
+          return jsonResponse(
+            { error: 'Share not found or expired', code: 'NOT_FOUND' },
+            404,
+            origin
+          )
+        }
+        const sharedCollection: SharedCollection = JSON.parse(data)
+        // Older shares have no verifier and cannot safely be revoked by ID.
+        // They remain readable until their original expiry or access limit.
+        if (!sharedCollection.ownerSecretHash) {
+          return jsonResponse(
+            {
+              error:
+                'This share predates owner revocation. Let it expire or create a new share.',
+              code: 'OWNER_SECRET_UNAVAILABLE',
+            },
+            409,
+            origin
+          )
+        }
+        const providedHash = await hashOwnerSecret(body.ownerSecret)
+        if (providedHash !== sharedCollection.ownerSecretHash) {
+          return jsonResponse(
+            { error: 'Invalid owner secret', code: 'UNAUTHORIZED' },
+            401,
+            origin
+          )
+        }
         // Mark the counter revoked before deleting KV so GETs that already
         // fetched a stale KV value cannot claim another access.
         await revokeShareAccess(env, id)

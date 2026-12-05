@@ -28,8 +28,20 @@ async function putShare(share: ReturnType<typeof makeShare>) {
   })
 }
 
+const request = (url: string, method: string, body?: unknown) =>
+  new Request(`https://share-api.test${url}`, {
+    method,
+    headers: {
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(method === 'POST' && url === '/share'
+        ? { 'X-BookmarkHub-Share-Version': '2' }
+        : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+
 function getShare(id: string) {
-  return worker.fetch(new Request(`https://share-api.test/share/${id}`), env)
+  return worker.fetch(request(`/share/${id}`, 'GET'), env)
 }
 
 describe('share access limits in the Workers runtime', () => {
@@ -76,8 +88,6 @@ describe('share access limits in the Workers runtime', () => {
 
     const stub = env.SHARE_ACCESS_COUNTERS.getByName(id)
     await stub.revoke(new Date(share.expiresAt).getTime())
-
-    // Simulate a GET that already read the KV value before deletion.
     const response = await stub.fetch('https://counter/claim', {
       method: 'POST',
       body: JSON.stringify({
@@ -85,11 +95,115 @@ describe('share access limits in the Workers runtime', () => {
         expiresAt: new Date(share.expiresAt).getTime(),
       }),
     })
-    expect(await response.json()).toEqual({
-      allowed: false,
-      reason: 'revoked',
-    })
+    expect(await response.json()).toEqual({ allowed: false, reason: 'revoked' })
+    await env.SHARES.delete(id)
+  })
+})
 
+describe('share owner revocation capability', () => {
+  it('advertises versioned revocation support', async () => {
+    const response = await worker.fetch(request('/capabilities', 'GET'), env)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ apiVersion: 2, ownerRevocation: true })
+  })
+
+  it('returns a one-time owner secret and never exposes its hash publicly', async () => {
+    const createResponse = await worker.fetch(
+      request('/share', 'POST', {
+        name: 'Private collection',
+        bookmarks: [{ title: 'Example', url: 'https://example.com' }],
+      }),
+      env
+    )
+    expect(createResponse.status).toBe(201)
+    const created = (await createResponse.json()) as {
+      id: string
+      ownerSecret: string
+    }
+    expect(created.ownerSecret).toHaveLength(32)
+
+    const persistedBeforeGet = JSON.parse((await env.SHARES.get(created.id))!)
+    expect(persistedBeforeGet.ownerSecretHash).toBeTruthy()
+    expect(persistedBeforeGet.ownerSecretHash).not.toBe(created.ownerSecret)
+
+    const getResponse = await getShare(created.id)
+    const publicShare = (await getResponse.json()) as Record<string, unknown>
+    expect(getResponse.status).toBe(200)
+    expect(publicShare).not.toHaveProperty('ownerSecret')
+    expect(publicShare).not.toHaveProperty('ownerSecretHash')
+    expect(JSON.parse((await env.SHARES.get(created.id))!).ownerSecretHash).toBe(
+      persistedBeforeGet.ownerSecretHash
+    )
+  })
+
+  it('requires the matching owner secret to revoke a share', async () => {
+    const createdResponse = await worker.fetch(
+      request('/share', 'POST', {
+        name: 'Revocable collection',
+        bookmarks: [{ title: 'Example', url: 'https://example.com' }],
+      }),
+      env
+    )
+    const created = (await createdResponse.json()) as {
+      id: string
+      ownerSecret: string
+    }
+
+    const withoutSecret = await worker.fetch(
+      request(`/share/${created.id}`, 'DELETE'),
+      env
+    )
+    expect(withoutSecret.status).toBe(401)
+    expect(await env.SHARES.get(created.id)).not.toBeNull()
+
+    const wrongSecret = await worker.fetch(
+      request(`/share/${created.id}`, 'DELETE', {
+        ownerSecret: 'wrong-secret-value-over-20-chars',
+      }),
+      env
+    )
+    expect(wrongSecret.status).toBe(401)
+    expect(await env.SHARES.get(created.id)).not.toBeNull()
+
+    const revoked = await worker.fetch(
+      request(`/share/${created.id}`, 'DELETE', {
+        ownerSecret: created.ownerSecret,
+      }),
+      env
+    )
+    expect(revoked.status).toBe(200)
+    expect(await env.SHARES.get(created.id)).toBeNull()
+    expect((await getShare(created.id)).status).toBe(404)
+  })
+
+  it('rejects legacy clients before they can create unrevocable links', async () => {
+    const response = await worker.fetch(
+      new Request('https://share-api.test/share', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Old client',
+          bookmarks: [{ title: 'Example', url: 'https://example.com' }],
+        }),
+      }),
+      env
+    )
+    expect(response.status).toBe(426)
+  })
+
+  it('does not make existing shares deletable by public ID', async () => {
+    const id = `legacy-owner-${crypto.randomUUID()}`
+    const legacy = makeShare(id)
+    await putShare(legacy)
+
+    const response = await worker.fetch(
+      request(`/share/${id}`, 'DELETE', {
+        ownerSecret: 'any-secret-value-over-20-chars',
+      }),
+      env
+    )
+    expect(response.status).toBe(409)
+    expect(await env.SHARES.get(id)).not.toBeNull()
     await env.SHARES.delete(id)
   })
 })

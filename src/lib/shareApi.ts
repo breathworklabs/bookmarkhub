@@ -11,8 +11,7 @@ const API_BASE_URL =
   'https://bookmarkhub-share-api.bartlomiej-sobera.workers.dev'
 
 const SHARE_BASE_URL =
-  import.meta.env.VITE_SHARE_BASE_URL ||
-  'https://bookmarkhub.app/s'
+  import.meta.env.VITE_SHARE_BASE_URL || 'https://bookmarkhub.app/s'
 
 /**
  * Create a new shared collection
@@ -20,10 +19,24 @@ const SHARE_BASE_URL =
 export async function createShare(
   request: CreateShareRequest
 ): Promise<CreateShareResponse> {
+  // Avoid creating a share that this app cannot later revoke when the API
+  // worker is deployed ahead of the frontend. Older workers return 404 here.
+  const capabilitiesResponse = await fetch(`${API_BASE_URL}/capabilities`)
+  if (!capabilitiesResponse.ok) {
+    throw new Error(
+      'Share service needs an update before creating revocable links'
+    )
+  }
+  const capabilities = await capabilitiesResponse.json()
+  if (capabilities?.ownerRevocation !== true || capabilities?.apiVersion < 2) {
+    throw new Error('Share service does not support owner revocation yet')
+  }
+
   const response = await fetch(`${API_BASE_URL}/share`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      'X-BookmarkHub-Share-Version': '2',
     },
     body: JSON.stringify(request),
   })
@@ -37,10 +50,16 @@ export async function createShare(
   }
 
   const data = await response.json()
+  if (typeof data.ownerSecret !== 'string' || data.ownerSecret.length < 20) {
+    throw new Error(
+      'Share service did not return an owner secret. Do not share this link; it may not be revocable.'
+    )
+  }
   return {
     id: data.id,
     shareUrl: `${SHARE_BASE_URL}/${data.id}`,
     expiresAt: data.expiresAt,
+    ownerSecret: data.ownerSecret,
   }
 }
 
@@ -48,9 +67,7 @@ export async function createShare(
  * Get a shared collection by ID
  * Returns null if not found or expired
  */
-export async function getShare(
-  shareId: string
-): Promise<SharedView | null> {
+export async function getShare(shareId: string): Promise<SharedView | null> {
   const response = await fetch(`${API_BASE_URL}/share/${shareId}`)
 
   if (response.status === 404) {
@@ -72,9 +89,14 @@ export async function getShare(
  * Revoke (delete) a shared collection
  * This is called from the owner's side to stop sharing
  */
-export async function revokeShare(shareId: string): Promise<boolean> {
+export async function revokeShare(
+  shareId: string,
+  ownerSecret: string
+): Promise<boolean> {
   const response = await fetch(`${API_BASE_URL}/share/${shareId}`, {
     method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ownerSecret }),
   })
 
   return response.ok

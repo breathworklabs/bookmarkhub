@@ -81,6 +81,8 @@ export interface ViewShareSettings {
   maxAccess: number | null
   accessCount: number
   sharedAt: string
+  /** Private revocation capability. Never include in shared/public view data. */
+  ownerSecret?: string
 }
 
 /** Default system view IDs */
