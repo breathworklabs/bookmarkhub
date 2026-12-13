@@ -1,3 +1,4 @@
+import Diagnostics from "./Diagnostics"
 import SystemHealth from './SystemHealth'
 import {
   Box,
@@ -1012,6 +1013,7 @@ const SettingsPage = () => {
                       >
                         <VStack alignItems="stretch" gap={3}>
                           <SystemHealth />
+                          <Diagnostics settings />
                           {/* Export Format */}
                           <Box
                             p={4}

@@ -1,3 +1,4 @@
+import { reportFailure } from './diagnostics'
 import { localStorageService } from './localStorage'
 import { isLibrary, listCopies } from './libraryDatabase'
 import { APP_VERSION } from '@/constants/app'
@@ -5,6 +6,7 @@ import { APP_VERSION } from '@/constants/app'
 const historyKey = 'bookmarkhub-import-history'
 type ImportEvent = { at: number; status: 'saved' | 'failed'; count: number }
 export function recordImport(status: ImportEvent['status'], count: number) {
+  if (status === 'failed') void reportFailure('extension_import_failed')
   try {
     const recent = JSON.parse(
       localStorage.getItem(historyKey) ?? '[]'

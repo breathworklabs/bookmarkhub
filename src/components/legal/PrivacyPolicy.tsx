@@ -165,8 +165,7 @@ const PrivacyPolicy = () => {
                         lineHeight: '1.6',
                       }}
                     >
-                      • <strong>No Data Collection:</strong> We don't collect
-                      personal information
+                      • <strong>Optional diagnostics:</strong> Off by default
                     </Text>
                     <Text
                       fontSize="sm"
@@ -425,8 +424,7 @@ const PrivacyPolicy = () => {
                       lineHeight: '1.6',
                     }}
                   >
-                    BookmarkHub does not integrate with third-party
-                    analytics, advertising, or tracking services. We do not use:
+                    If you opt in, BookmarkHub sends predefined error codes, app version, event time and a random event ID to Sentry. Network requests expose your IP address and browser headers to Sentry. We exclude bookmark content, page URLs, raw errors and session recordings. To stop future reports, disable diagnostics in Settings under Data Management. Your choice is stored in this browser. We do not use:
                   </Text>
                   <VStack alignItems="stretch" gap={2} pl={4}>
                     <Text
