@@ -62,7 +62,7 @@ const OnboardingScreen = () => {
       try {
         const storedData = localStorage.getItem('x-bookmark-manager-data')
         const parsed = storedData ? JSON.parse(storedData) : null
-        const actualCount = parsed?.bookmarks?.length || 0
+        const actualCount = parsed?.snapshot ? parsed.metadata.totalBookmarks : parsed?.bookmarks?.length || 0
         logger.debug(`Verified localStorage: ${actualCount} bookmarks stored`)
 
         if (actualCount === 0) {

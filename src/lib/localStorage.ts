@@ -1,3 +1,8 @@
+import {
+  readSnapshot,
+  writeSnapshot,
+  removeSnapshot,
+} from './bookmarkSnapshots'
 /**
  * Local Storage Service for X Bookmark Manager
  * Privacy-focused bookmark storage using browser localStorage
@@ -13,6 +18,7 @@ import { logger } from './logger'
 
 // Single storage key for consolidated structure
 const STORAGE_KEY = 'x-bookmark-manager-data'
+const CORRUPTED_STORAGE_ERROR = 'BookmarkHub storage is corrupted'
 
 // Legacy keys for migration
 const LEGACY_STORAGE_KEYS = {
@@ -23,8 +29,17 @@ const LEGACY_STORAGE_KEYS = {
   METADATA: 'x-bookmark-manager-metadata',
 } as const
 
+class StorageMigrationError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'StorageMigrationError'
+  }
+}
+
 // Consolidated storage structure
 interface ConsolidatedStorage {
+  snapshot?: string
+  lastExtensionBatch?: string
   bookmarks: StoredBookmark[]
   metadata: AppMetadata
   uiPreferences?: {
@@ -92,27 +107,51 @@ class LocalStorageService {
     return false
   }
 
-  // Get the entire consolidated storage
-  private getStorage(): ConsolidatedStorage {
-    if (!this.isAvailable()) {
-      return this.getDefaultStorage()
+  private parseStorage(item: string): ConsolidatedStorage {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(item)
+    } catch {
+      throw new Error(CORRUPTED_STORAGE_ERROR)
     }
 
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      !Array.isArray((parsed as Partial<ConsolidatedStorage>).bookmarks)
+    ) {
+      throw new Error(CORRUPTED_STORAGE_ERROR)
+    }
+
+    return parsed as ConsolidatedStorage
+  }
+
+  // Get the entire consolidated storage
+  private getStorage(): ConsolidatedStorage {
     try {
       const item = localStorage.getItem(STORAGE_KEY)
       if (item === null) {
         // Check if legacy data exists and migrate it
         const storage = this.migrateLegacyStorage()
-        // Ensure it's saved (migration already saves, but this handles fresh installs)
+        // Fresh installs have no legacy data, so persist the empty structure.
+        // A failed migration throws before reaching this point, leaving the
+        // legacy data as the only source of truth.
         if (!localStorage.getItem(STORAGE_KEY)) {
           this.setStorage(storage)
         }
         return storage
       }
-      return JSON.parse(item)
+      return this.parseStorage(item)
     } catch (error) {
-      logger.error('Failed to parse localStorage:', error)
-      return this.getDefaultStorage()
+      if (error instanceof StorageMigrationError) {
+        throw error
+      }
+      if (error instanceof Error && error.message === CORRUPTED_STORAGE_ERROR) {
+        throw error
+      }
+      logger.error('Failed to read localStorage:', error)
+      throw error
     }
   }
 
@@ -124,11 +163,35 @@ class LocalStorageService {
     }
 
     try {
+      const current = localStorage.getItem(STORAGE_KEY)
+      if (current !== null) {
+        // Never replace data the app cannot read. The Chrome extension shares
+        // this key and also expects the consolidated JSON shape.
+        this.parseStorage(current)
+      }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
       return true
     } catch (error) {
       logger.error('Failed to save to localStorage:', error)
       return false
+    }
+  }
+
+  getCorruptedStorage(): string | null {
+    try {
+      const item = localStorage.getItem(STORAGE_KEY)
+      if (item === null) return null
+      this.parseStorage(item)
+      return null
+    } catch (error) {
+      if (error instanceof Error && error.message === CORRUPTED_STORAGE_ERROR) {
+        try {
+          return localStorage.getItem(STORAGE_KEY)
+        } catch {
+          return null
+        }
+      }
+      return null
     }
   }
 
@@ -181,73 +244,121 @@ class LocalStorageService {
         version: '2.0.0',
       }
 
-      // Save to new consolidated format
-      this.setStorage(consolidatedData)
+      // Do not remove the only copy of user data unless the new key was
+      // written and can be read back intact. This matters when localStorage is
+      // full or the browser blocks writes.
+      const serializedData = JSON.stringify(consolidatedData)
+      if (!this.setStorage(consolidatedData)) {
+        throw new Error('Failed to persist consolidated storage')
+      }
+
+      const persistedData = localStorage.getItem(STORAGE_KEY)
+      if (persistedData !== serializedData) {
+        // The legacy source remains intact. Remove a partial or stale
+        // destination if possible so the next read can retry the migration.
+        try {
+          if (persistedData !== null) {
+            localStorage.removeItem(STORAGE_KEY)
+          }
+        } catch (error) {
+          logger.warn('Failed to clear unverified consolidated storage:', error)
+        }
+        throw new StorageMigrationError(
+          'Consolidated storage did not match migrated data'
+        )
+      }
+
+      JSON.parse(persistedData)
 
       // Clean up legacy keys
       Object.values(LEGACY_STORAGE_KEYS).forEach((key) => {
-        localStorage.removeItem(key)
+        try {
+          localStorage.removeItem(key)
+        } catch (error) {
+          // The consolidated copy is already durable. A failed cleanup may
+          // leave a stale legacy key, but must not hide the migrated data.
+          logger.warn(`Failed to remove legacy storage key ${key}:`, error)
+        }
       })
 
       logger.debug('Migration completed successfully')
       return consolidatedData
     } catch (error) {
       logger.error('Failed to migrate legacy storage:', error)
-      return this.getDefaultStorage()
+      // Propagate the failure so reads and writes cannot persist an empty
+      // default over the legacy data. A later call can retry the migration.
+      if (error instanceof StorageMigrationError) throw error
+      throw new StorageMigrationError('Failed to migrate legacy storage', {
+        cause: error,
+      })
     }
   }
 
-  // Helper methods to get/set individual sections (maintains compatibility with existing code)
-  // Type-safe overloads for different storage keys
-  private safeGet(
-    key: typeof LEGACY_STORAGE_KEYS.BOOKMARKS,
-    defaultValue: StoredBookmark[]
-  ): StoredBookmark[]
-  private safeGet(
-    key: typeof LEGACY_STORAGE_KEYS.METADATA,
-    defaultValue: AppMetadata
-  ): AppMetadata
-  private safeGet<T>(key: string, defaultValue: T): T {
-    const storage = this.getStorage()
-
-    switch (key) {
-      case LEGACY_STORAGE_KEYS.BOOKMARKS:
-        return (storage.bookmarks || []) as T
-      case LEGACY_STORAGE_KEYS.METADATA:
-        return (storage.metadata || defaultValue) as T
-      default:
-        return defaultValue
+  private async commitLibrary(storage: ConsolidatedStorage): Promise<boolean> {
+    const previous = storage.snapshot
+    if (
+      !previous &&
+      (typeof indexedDB === 'undefined' ||
+        JSON.stringify(storage).length < 3500000)
+    ) {
+      if (this.setStorage(storage)) return true
+      if (typeof indexedDB === 'undefined') return false
     }
+    const baseline = localStorage.getItem(STORAGE_KEY)
+    const next = await writeSnapshot(storage.bookmarks)
+    // Keep the old pointer until the new snapshot can be read back.
+    try {
+      if ((await readSnapshot(next)).length !== storage.bookmarks.length)
+        throw new Error('Incomplete library snapshot')
+    } catch (error) {
+      await removeSnapshot(next)
+      throw error
+    }
+    if (
+      baseline !== localStorage.getItem(STORAGE_KEY) ||
+      !this.setStorage({ ...storage, bookmarks: [], snapshot: next })
+    ) {
+      await removeSnapshot(next)
+      return false
+    }
+    void removeSnapshot(previous).catch((error) =>
+      logger.warn('Snapshot cleanup failed', error)
+    )
+    return true
   }
 
-  private safeSet(
-    key: typeof LEGACY_STORAGE_KEYS.BOOKMARKS,
-    value: StoredBookmark[]
-  ): boolean
-  private safeSet(
-    key: typeof LEGACY_STORAGE_KEYS.METADATA,
-    value: AppMetadata
-  ): boolean
-  private safeSet<T>(key: string, value: T): boolean {
+  private saveLibrary(bookmarks: StoredBookmark[]) {
+    return this.commitLibrary({ ...this.getStorage(), bookmarks })
+  }
+
+  async saveExtensionBatch(batch: string, bookmarks: StoredBookmark[]) {
     const storage = this.getStorage()
-
-    switch (key) {
-      case LEGACY_STORAGE_KEYS.BOOKMARKS:
-        storage.bookmarks = value as StoredBookmark[]
-        break
-      case LEGACY_STORAGE_KEYS.METADATA:
-        storage.metadata = value as AppMetadata
-        break
-      default:
-        return false
+    storage.bookmarks = bookmarks
+    storage.lastExtensionBatch = batch
+    storage.appState = {
+      ...storage.appState,
+      hasBeenCleared: false,
+      lastImportSource: 'extension',
+      lastImportTimestamp: new Date().toISOString(),
     }
-
-    return this.setStorage(storage)
+    storage.metadata = {
+      ...this.getDefaultStorage().metadata,
+      ...storage.metadata,
+      totalBookmarks: bookmarks.length,
+      lastUpdate: new Date().toISOString(),
+    }
+    if (!(await this.commitLibrary(storage)))
+      throw new Error('Cannot save library. Check available space and retry.')
   }
 
   // Bookmark operations
   async getBookmarks(): Promise<StoredBookmark[]> {
-    const bookmarks = this.safeGet(LEGACY_STORAGE_KEYS.BOOKMARKS, [])
+    const storage = this.getStorage()
+    const bookmarks = storage.snapshot
+      ? [...(await readSnapshot(storage.snapshot)), ...storage.bookmarks]
+      : storage.bookmarks
+    if (storage.snapshot && this.getStorage().snapshot !== storage.snapshot)
+      throw new Error('Library changed in another tab. Please retry.')
 
     // Migration: Ensure all bookmarks have collections array and normalize boolean values
     let needsUpdate = false
@@ -296,7 +407,7 @@ class LocalStorageService {
 
     // Save migrated bookmarks if needed
     if (needsUpdate) {
-      this.safeSet(LEGACY_STORAGE_KEYS.BOOKMARKS, migratedBookmarks)
+      await this.saveLibrary(migratedBookmarks)
     }
 
     return migratedBookmarks.sort(
@@ -310,20 +421,29 @@ class LocalStorageService {
     const newId =
       bookmarks.length > 0 ? Math.max(...bookmarks.map((b) => b.id)) + 1 : 1
 
+    const now = new Date().toISOString()
     const newBookmark: StoredBookmark = {
       ...bookmark,
       id: bookmark.id || newId,
       collections: bookmark.collections || ['uncategorized'],
       primaryCollection: bookmark.primaryCollection || 'uncategorized',
       is_deleted: false,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      created_at: now,
+      updated_at: now,
     }
 
     const updatedBookmarks = [newBookmark, ...bookmarks]
+    const storage = this.getStorage()
+    const metadata = storage.metadata
+    storage.bookmarks = updatedBookmarks
+    storage.metadata = {
+      ...this.getDefaultStorage().metadata,
+      ...metadata,
+      totalBookmarks: updatedBookmarks.length,
+      lastUpdate: now,
+    }
 
-    if (this.safeSet(LEGACY_STORAGE_KEYS.BOOKMARKS, updatedBookmarks)) {
-      await this.updateMetadata()
+    if (await this.commitLibrary(storage)) {
       return newBookmark
     }
 
@@ -350,7 +470,7 @@ class LocalStorageService {
 
     bookmarks[index] = updatedBookmark
 
-    if (this.safeSet(LEGACY_STORAGE_KEYS.BOOKMARKS, bookmarks)) {
+    if (await this.saveLibrary(bookmarks)) {
       await this.updateMetadata()
       return updatedBookmark
     }
@@ -366,7 +486,7 @@ class LocalStorageService {
       throw new Error(`Bookmark with id ${id} not found`)
     }
 
-    if (this.safeSet(LEGACY_STORAGE_KEYS.BOOKMARKS, filteredBookmarks)) {
+    if (await this.saveLibrary(filteredBookmarks)) {
       await this.updateMetadata()
       return
     }
@@ -450,7 +570,7 @@ class LocalStorageService {
       throw new Error(`Bookmark with id ${id} not found`)
     }
 
-    if (this.safeSet(LEGACY_STORAGE_KEYS.BOOKMARKS, filteredBookmarks)) {
+    if (await this.saveLibrary(filteredBookmarks)) {
       await this.updateMetadata()
       return
     }
@@ -462,7 +582,7 @@ class LocalStorageService {
     const bookmarks = await this.getBookmarks()
     const activeBookmarks = bookmarks.filter((b) => !b.is_deleted)
 
-    if (this.safeSet(LEGACY_STORAGE_KEYS.BOOKMARKS, activeBookmarks)) {
+    if (await this.saveLibrary(activeBookmarks)) {
       await this.updateMetadata()
       return
     }
@@ -489,7 +609,7 @@ class LocalStorageService {
     })
 
     if (deletedCount > 0) {
-      if (this.safeSet(LEGACY_STORAGE_KEYS.BOOKMARKS, filteredBookmarks)) {
+      if (await this.saveLibrary(filteredBookmarks)) {
         await this.updateMetadata()
       }
     }
@@ -500,13 +620,9 @@ class LocalStorageService {
   // Metadata operations
   private async updateMetadata(): Promise<void> {
     const bookmarks = await this.getBookmarks()
-    const currentMetadata = this.safeGet(LEGACY_STORAGE_KEYS.METADATA, {
-      version: '1.0.0',
-      totalBookmarks: 0,
-      createdAt: new Date().toISOString(),
-      lastUpdate: new Date().toISOString(),
-    })
-
+    const storage = this.getStorage()
+    const currentMetadata =
+      storage.metadata ?? this.getDefaultStorage().metadata
     const updatedMetadata: AppMetadata = {
       version: currentMetadata.version || '1.0.0',
       totalBookmarks: bookmarks.length,
@@ -517,16 +633,13 @@ class LocalStorageService {
       maxStorage: currentMetadata.maxStorage,
     }
 
-    this.safeSet(LEGACY_STORAGE_KEYS.METADATA, updatedMetadata)
+    if (!this.setStorage({ ...storage, metadata: updatedMetadata })) {
+      throw new Error('Failed to save bookmark metadata to localStorage')
+    }
   }
 
   async getMetadata(): Promise<AppMetadata> {
-    return this.safeGet(LEGACY_STORAGE_KEYS.METADATA, {
-      version: '1.0.0',
-      totalBookmarks: 0,
-      createdAt: new Date().toISOString(),
-      lastUpdate: new Date().toISOString(),
-    })
+    return this.getStorage().metadata ?? this.getDefaultStorage().metadata
   }
 
   // Data export/import operations
@@ -535,18 +648,31 @@ class LocalStorageService {
     metadata: AppMetadata
     exportedAt: string
     version: string
+    views?: unknown[]
+    tagCategories?: {
+      categories: unknown[]
+      tagCategoryMappings: Record<string, string>
+    }
+    settings?: Record<string, unknown>
   }> {
-    const [bookmarks, metadata] =
-      await Promise.all([
-        this.getBookmarks(),
-        this.getMetadata(),
-      ])
+    const [bookmarks, metadata] = await Promise.all([
+      this.getBookmarks(),
+      this.getMetadata(),
+    ])
+
+    const consolidated = this.getStorage()
+    const views = this.readJsonArray('bookmarkhub_views')
+    const tagCategories = this.readTagCategories()
+    const settings = this.readSettings(consolidated.extensionSettings)
 
     return {
       bookmarks,
       metadata,
       exportedAt: new Date().toISOString(),
-      version: '2.0.0',
+      version: '3.0.0',
+      views,
+      tagCategories,
+      settings,
     }
   }
 
@@ -554,26 +680,200 @@ class LocalStorageService {
     bookmarks?: StoredBookmark[]
     metadata?: AppMetadata
     version?: string
+    views?: unknown[]
+    tagCategories?: {
+      categories: unknown[]
+      tagCategoryMappings: Record<string, string>
+    }
+    settings?: Record<string, unknown>
   }): Promise<void> {
+    const viewsKey = 'bookmarkhub_views'
+    const tagCategoriesKey = 'tag-categories-storage'
+    const transactionKeys = [
+      STORAGE_KEY,
+      ...Object.values(LEGACY_STORAGE_KEYS),
+      viewsKey,
+      tagCategoriesKey,
+    ]
+    let before: Map<string, string | null> | undefined
+
     try {
+      // Capture every key that import or lazy migration may modify so a failed
+      // multi-key restore can return storage to its exact prior state.
+      before = new Map(
+        transactionKeys.map((key) => [key, localStorage.getItem(key)])
+      )
+      const storage = this.getStorage()
+
       if (data.bookmarks) {
-        const updatedBookmarks = data.bookmarks.map((bookmark) => ({
+        delete storage.lastExtensionBatch
+        storage.bookmarks = data.bookmarks.map((bookmark) => ({
           ...bookmark,
           collections: bookmark.collections || ['uncategorized'],
           primaryCollection: bookmark.primaryCollection || 'uncategorized',
         }))
-        this.safeSet(LEGACY_STORAGE_KEYS.BOOKMARKS, updatedBookmarks)
       }
 
       if (data.metadata) {
-        this.safeSet(LEGACY_STORAGE_KEYS.METADATA, data.metadata)
+        storage.metadata = { ...storage.metadata, ...data.metadata }
       }
 
-      await this.updateMetadata()
+      storage.metadata = {
+        ...this.getDefaultStorage().metadata,
+        ...storage.metadata,
+        totalBookmarks: storage.bookmarks.length,
+        lastUpdate: new Date().toISOString(),
+      }
+
+      if (data.settings) {
+        const currentValue = storage.extensionSettings
+        const currentObject =
+          currentValue && typeof currentValue === 'object'
+            ? (currentValue as Record<string, unknown>)
+            : {}
+        const wrappedState =
+          currentObject.state && typeof currentObject.state === 'object'
+            ? (currentObject.state as Record<string, unknown>)
+            : currentObject
+        const nextState = { ...wrappedState }
+
+        for (const section of ['extension', 'display', 'privacy'] as const) {
+          const importedSection = data.settings[section]
+          if (
+            importedSection &&
+            typeof importedSection === 'object' &&
+            !Array.isArray(importedSection)
+          ) {
+            const existingSection = nextState[section]
+            nextState[section] = {
+              ...(existingSection && typeof existingSection === 'object'
+                ? (existingSection as Record<string, unknown>)
+                : {}),
+              ...(importedSection as Record<string, unknown>),
+            }
+          }
+        }
+
+        storage.extensionSettings = currentObject.state
+          ? { ...currentObject, state: nextState }
+          : nextState
+      }
+
+      if (data.views) {
+        localStorage.setItem(viewsKey, JSON.stringify(data.views))
+      }
+
+      if (data.tagCategories) {
+        localStorage.setItem(
+          tagCategoriesKey,
+          JSON.stringify({ state: data.tagCategories, version: 1 })
+        )
+      }
+      if (
+        data.bookmarks
+          ? !(await this.commitLibrary(storage))
+          : !this.setStorage(storage)
+      ) {
+        throw new Error('Failed to save bookmarks, metadata, or settings')
+      }
     } catch (error) {
+      const rollbackFailures: string[] = []
+      if (before) {
+        for (const key of [...transactionKeys].reverse()) {
+          const previousValue = before.get(key) ?? null
+          try {
+            const currentValue = localStorage.getItem(key)
+            // Avoid unnecessary writes when the failed operation did not
+            // change this key, especially when storage is full.
+            if (currentValue === previousValue) continue
+            if (previousValue === null) {
+              localStorage.removeItem(key)
+            } else {
+              localStorage.setItem(key, previousValue)
+            }
+          } catch {
+            rollbackFailures.push(key)
+          }
+        }
+
+        for (const key of transactionKeys) {
+          try {
+            if (localStorage.getItem(key) !== before.get(key)) {
+              rollbackFailures.push(key)
+            }
+          } catch {
+            rollbackFailures.push(key)
+          }
+        }
+      } else {
+        rollbackFailures.push(...transactionKeys)
+      }
+
       throw new Error(
-        `Failed to import data: ${error instanceof Error ? error.message : 'Unknown error'}`
+        `Failed to import data: ${error instanceof Error ? error.message : 'Unknown error'}. ${
+          rollbackFailures.length === 0
+            ? 'The previous data was restored.'
+            : `Partial restore may remain; rollback could not be verified for: ${rollbackFailures.join(', ')}.`
+        }`
       )
+    }
+  }
+
+  private readJsonArray(key: string): unknown[] | undefined {
+    try {
+      const value = localStorage.getItem(key)
+      if (!value) return undefined
+      const parsed = JSON.parse(value)
+      return Array.isArray(parsed) ? parsed : undefined
+    } catch (error) {
+      logger.warn(`Failed to read backup data from ${key}`, error)
+      return undefined
+    }
+  }
+
+  private readTagCategories():
+    | { categories: unknown[]; tagCategoryMappings: Record<string, string> }
+    | undefined {
+    try {
+      const value = localStorage.getItem('tag-categories-storage')
+      if (!value) return undefined
+      const parsed = JSON.parse(value)
+      const state = parsed?.state || parsed
+      if (
+        Array.isArray(state?.categories) &&
+        state.tagCategoryMappings &&
+        typeof state.tagCategoryMappings === 'object' &&
+        !Array.isArray(state.tagCategoryMappings)
+      ) {
+        return {
+          categories: state.categories,
+          tagCategoryMappings: state.tagCategoryMappings,
+        }
+      }
+    } catch (error) {
+      logger.warn('Failed to read tag categories for backup', error)
+    }
+    return undefined
+  }
+
+  private readSettings(value: unknown): {
+    extension?: Record<string, unknown>
+    display?: Record<string, unknown>
+    privacy?: Record<string, unknown>
+  } {
+    if (!value || typeof value !== 'object') return {}
+    const stored = value as { state?: Record<string, unknown> }
+    const state = stored.state || (value as Record<string, unknown>)
+    return {
+      ...(state.extension
+        ? { extension: state.extension as Record<string, unknown> }
+        : {}),
+      ...(state.display
+        ? { display: state.display as Record<string, unknown> }
+        : {}),
+      ...(state.privacy
+        ? { privacy: state.privacy as Record<string, unknown> }
+        : {}),
     }
   }
 
@@ -583,8 +883,10 @@ class LocalStorageService {
     }
 
     try {
+      const snapshot = this.getStorage().snapshot
       // Remove consolidated storage
       localStorage.removeItem(STORAGE_KEY)
+      await removeSnapshot(snapshot)
 
       // Also remove legacy keys if they exist
       localStorage.removeItem(LEGACY_STORAGE_KEYS.BOOKMARKS)

@@ -24,6 +24,8 @@ import { LATEST_CHANGELOG_VERSION } from '@/data/changelog'
 import InteractiveTour from './tour/InteractiveTour'
 
 const XBookmarkManager = () => {
+  const [afterImport] = useState(() => sessionStorage.getItem('bookmarkhub-imported') === 'yes')
+  useEffect(() => { sessionStorage.removeItem('bookmarkhub-imported') }, [])
   const isMobile = useIsMobile()
   const toggleMobileHeader = useBookmarkStore(
     (state) => state.toggleMobileHeader
@@ -77,18 +79,18 @@ const XBookmarkManager = () => {
     // 3. User hasn't dismissed the tour
     // 4. Not on mobile (tour is better on desktop)
     // 5. Demo modal is not showing (tour will start when modal closes instead)
-    if (hasSeenSplash && !hasCompletedTour && !tourDismissed && !isMobile && !showDemoInfoModal) {
+    if (!afterImport && hasSeenSplash && !hasCompletedTour && !tourDismissed && !isMobile && !showDemoInfoModal) {
       // Delay slightly to ensure all components are mounted
       const timer = setTimeout(() => {
         startTour()
       }, 1000)
       return () => clearTimeout(timer)
     }
-  }, [hasSeenSplash, hasCompletedTour, tourDismissed, isMobile, showDemoInfoModal, startTour])
+  }, [afterImport, hasSeenSplash, hasCompletedTour, tourDismissed, isMobile, showDemoInfoModal, startTour])
 
   // Auto-show What's New for returning users when there are unseen changes
   useEffect(() => {
-    if (!hasSeenSplash) return
+    if (afterImport || !hasSeenSplash) return
     if (showDemoInfoModal) return
     const { lastSeenChangelogVersion } = useSettingsStore.getState()
     if (lastSeenChangelogVersion === null || lastSeenChangelogVersion < LATEST_CHANGELOG_VERSION) {
@@ -97,7 +99,7 @@ const XBookmarkManager = () => {
       }, 1500)
       return () => clearTimeout(timer)
     }
-  }, [hasSeenSplash, showDemoInfoModal, setShowWhatsNewModal])
+  }, [afterImport, hasSeenSplash, showDemoInfoModal, setShowWhatsNewModal])
 
   return (
     <Box

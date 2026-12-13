@@ -28,7 +28,9 @@ export interface GenericWebMetadata {
 
 export type BookmarkMetadata = XTwitterMetadata | GenericWebMetadata
 
-export function isXTwitterMetadata(m?: BookmarkMetadata): m is XTwitterMetadata {
+export function isXTwitterMetadata(
+  m?: BookmarkMetadata
+): m is XTwitterMetadata {
   return m !== undefined && m !== null && m.platform === 'x.com'
 }
 
@@ -124,6 +126,12 @@ export interface ExportData {
   metadata: AppMetadata
   exportedAt: string
   version: string
+  views?: unknown[]
+  tagCategories?: {
+    categories: unknown[]
+    tagCategoryMappings: Record<string, string>
+  }
+  settings?: Record<string, unknown>
 }
 
 // Storage service interface

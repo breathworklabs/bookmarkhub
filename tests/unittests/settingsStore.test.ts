@@ -31,6 +31,17 @@ describe('SettingsStore', () => {
   })
 
   describe('Extension Settings', () => {
+    it('does not replace structurally invalid bookmark storage', () => {
+      const damagedData = '{}'
+      localStorageMock.setItem('x-bookmark-manager-data', damagedData)
+
+      useSettingsStore.getState().setSyncNotifications(false)
+
+      expect(localStorageMock.getItem('x-bookmark-manager-data')).toBe(
+        damagedData
+      )
+    })
+
     it('should initialize with default extension settings', () => {
       const { extension } = useSettingsStore.getState()
 
@@ -473,7 +484,9 @@ describe('SettingsStore', () => {
 
     it('should update lastSeenChangelogVersion', () => {
       useSettingsStore.getState().setLastSeenChangelogVersion('2026-03-23')
-      expect(useSettingsStore.getState().lastSeenChangelogVersion).toBe('2026-03-23')
+      expect(useSettingsStore.getState().lastSeenChangelogVersion).toBe(
+        '2026-03-23'
+      )
     })
 
     it('should update showWhatsNewModal', () => {
@@ -489,7 +502,9 @@ describe('SettingsStore', () => {
       useSettingsStore.getState().resetAllSettings()
       // lastSeenChangelogVersion is intentionally excluded from reset
       // so users don't see the changelog again after a settings reset
-      expect(useSettingsStore.getState().lastSeenChangelogVersion).toBe('2026-03-23')
+      expect(useSettingsStore.getState().lastSeenChangelogVersion).toBe(
+        '2026-03-23'
+      )
     })
   })
 })

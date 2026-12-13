@@ -163,7 +163,7 @@ const SettingsPage = () => {
   const collectionOptions = createListCollection({
     items: [
       { label: 'None (no default collection)', value: 'none' },
-      ...views.filter((v) => !v.system).map((view) => ({
+      ...views.filter((v) => !v.system && v.mode === 'manual').map((view) => ({
         label: view.name,
         value: view.id,
       })),

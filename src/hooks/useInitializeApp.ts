@@ -1,3 +1,4 @@
+import { requestImport } from '@/lib/extensionImport'
 import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useBookmarkStore } from '@/store/bookmarkStore'
@@ -13,11 +14,13 @@ export const useInitializeApp = () => {
     boolean | null
   >(null)
   const [isInitializing, setIsInitializing] = useState(false)
+  const [hasCorruptedStorage, setHasCorruptedStorage] = useState(false)
   const isLoading = useBookmarkStore((state) => state.isLoading)
   const error = useBookmarkStore((state) => state.error)
   const bookmarks = useBookmarkStore((state) => state.bookmarks)
 
   const hasInitialized = useRef(false)
+  const protocol = useRef(1)
 
   useEffect(() => {
     // Prevent duplicate initialization
@@ -33,11 +36,20 @@ export const useInitializeApp = () => {
     // First, synchronously check if we have existing bookmarks
     const checkExistingBookmarks = async () => {
       try {
+        const recoverableRawStorage = localStorageService.getCorruptedStorage()
+        if (recoverableRawStorage !== null) {
+          setHasCorruptedStorage(true)
+          setHasExistingBookmarks(false)
+          return
+        }
+
         // Direct synchronous localStorage check from consolidated storage
         const stored = localStorage.getItem('x-bookmark-manager-data')
         const data = stored ? JSON.parse(stored) : null
         const bookmarks = data?.bookmarks || []
-        const hasBookmarks = Array.isArray(bookmarks) && bookmarks.length > 0
+        const hasBookmarks =
+          Boolean(data?.snapshot) ||
+          (Array.isArray(bookmarks) && bookmarks.length > 0)
         setHasExistingBookmarks(hasBookmarks)
 
         // If we have bookmarks, initialize stores immediately and wait
@@ -65,13 +77,13 @@ export const useInitializeApp = () => {
 
   // Watch for bookmark changes (e.g., when demo data is loaded)
   useEffect(() => {
-    if (hasExistingBookmarks !== null) {
+    if (!isInitializing && hasExistingBookmarks !== null) {
       const hasBookmarks = bookmarks.length > 0
       if (hasBookmarks !== hasExistingBookmarks) {
         setHasExistingBookmarks(hasBookmarks)
       }
     }
-  }, [bookmarks, hasExistingBookmarks])
+  }, [bookmarks, hasExistingBookmarks, isInitializing])
 
   // Extension Detection: Check if Chrome extension is installed
   useEffect(() => {
@@ -87,6 +99,7 @@ export const useInitializeApp = () => {
           event.data?.type === 'X_EXTENSION_READY' &&
           event.data?.source === 'x-bookmark-manager-extension'
         ) {
+          protocol.current = event.data.protocol ?? 1
           clearTimeout(timeout)
           useSettingsStore.getState().setExtensionInstalled(true)
           logger.debug('Extension detection: Installed and ready')
@@ -116,9 +129,17 @@ export const useInitializeApp = () => {
   }, [])
 
   useEffect(() => {
+    if (localStorageService.getCorruptedStorage() !== null) {
+      logger.warn('Extension import paused because saved data needs recovery')
+      return
+    }
+
     const urlParams = new URLSearchParams(window.location.search)
     if (urlParams.has('import')) {
       localStorageService.setHasBeenCleared(false)
+      // Version 1.0 ignores even explicit sync requests after a file restore.
+      if (localStorageService.getLastImportSource() === 'file')
+        localStorageService.setLastImportSource(null)
 
       const timer = setTimeout(() => {
         window.postMessage(
@@ -172,7 +193,13 @@ export const useInitializeApp = () => {
             // Always refresh the page after sync (with or without notification)
             setTimeout(
               () => {
-                window.location.reload()
+                sessionStorage.setItem('bookmarkhub-imported', 'yes')
+                if (
+                  new URLSearchParams(window.location.search).get('import') ===
+                  'twitter'
+                )
+                  window.location.replace('/')
+                else window.location.reload()
               },
               showNotification ? 2000 : 500
             )
@@ -194,6 +221,11 @@ export const useInitializeApp = () => {
 
   // Auto-sync: Request bookmarks from extension when app opens
   useEffect(() => {
+    if (localStorageService.getCorruptedStorage() !== null) {
+      logger.warn('Auto-sync paused because saved bookmark data needs recovery')
+      return
+    }
+
     const autoSyncInterval =
       useSettingsStore.getState().extension.autoSyncInterval
 
@@ -219,7 +251,30 @@ export const useInitializeApp = () => {
     }
 
     // Small delay to ensure extension is ready
-    const timer = setTimeout(() => {
+    let cancel: (() => void) | undefined
+    const sync = () => {
+      if (protocol.current === 2) {
+        if (
+          new URLSearchParams(location.search).has('import') ||
+          localStorageService.getLastImportSource() === 'file' ||
+          localStorageService.getHasBeenCleared()
+        )
+          return
+        cancel?.()
+        cancel = requestImport(
+          () => {},
+          (reason) => {
+            if (!reason.startsWith('No pending import')) toast.error(reason)
+          },
+          (summary) => {
+            if (useSettingsStore.getState().extension.syncNotifications)
+              toast.success(summary)
+            void useBookmarkStore.getState().initialize()
+            useViewStore.getState().loadViews()
+          }
+        )
+        return
+      }
       window.postMessage(
         {
           type: 'X_REQUEST_SYNC',
@@ -228,9 +283,17 @@ export const useInitializeApp = () => {
         '*'
       )
       logger.debug('Auto-sync: Requested bookmarks from extension')
-    }, 500)
-
-    return () => clearTimeout(timer)
+    }
+    const timer = setTimeout(sync, 500)
+    const minutes = { '5min': 5, '15min': 15, '30min': 30, '1hour': 60 }[
+      autoSyncInterval
+    ]
+    const repeat = minutes ? setInterval(sync, minutes * 60000) : undefined
+    return () => {
+      clearTimeout(timer)
+      clearInterval(repeat)
+      cancel?.()
+    }
   }, [])
 
   // Validate bookmarks on app open
@@ -262,5 +325,6 @@ export const useInitializeApp = () => {
     isLoading: showLoading,
     error,
     hasExistingBookmarks,
+    hasCorruptedStorage,
   }
 }

@@ -2,6 +2,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, waitFor, act } from '@testing-library/react'
 import App from '../../src/App'
 import * as Sentry from '@sentry/react'
+import { localStorageService } from '../../src/lib/localStorage'
+
+const { routerState } = vi.hoisted(() => ({
+  routerState: { initialEntry: '/' },
+}))
 
 // Mock Sentry
 vi.mock('@sentry/react', () => ({
@@ -14,10 +19,11 @@ vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
   return {
     ...actual,
-    BrowserRouter: ({ children }: any) => <div data-testid="router">{children}</div>,
-    Routes: ({ children }: any) => <div data-testid="routes">{children}</div>,
-    Route: ({ element }: any) => <div data-testid="route">{element}</div>,
-    useNavigate: () => vi.fn(),
+    BrowserRouter: ({ children }: any) => (
+      <actual.MemoryRouter initialEntries={[routerState.initialEntry]}>
+        {children}
+      </actual.MemoryRouter>
+    ),
   }
 })
 
@@ -77,17 +83,23 @@ vi.mock('../../src/hooks/useInitializeApp', () => ({
 
 // Mock contexts
 vi.mock('../../src/contexts/ThemeContext', () => ({
-  ThemeProvider: ({ children }: any) => <div data-testid="theme-provider">{children}</div>,
+  ThemeProvider: ({ children }: any) => (
+    <div data-testid="theme-provider">{children}</div>
+  ),
 }))
 
 // Mock modal provider
 vi.mock('../../src/components/modals/ModalProvider', () => ({
-  ModalProvider: ({ children }: any) => <div data-testid="modal-provider">{children}</div>,
+  ModalProvider: ({ children }: any) => (
+    <div data-testid="modal-provider">{children}</div>
+  ),
 }))
 
 // Mock ErrorBoundary
 vi.mock('../../src/components/ErrorBoundary', () => ({
-  ErrorBoundary: ({ children }: any) => <div data-testid="error-boundary">{children}</div>,
+  ErrorBoundary: ({ children }: any) => (
+    <div data-testid="error-boundary">{children}</div>
+  ),
 }))
 
 // Mock react-hot-toast
@@ -100,22 +112,28 @@ describe('App', () => {
   let messageListeners: Array<(event: MessageEvent) => void> = []
 
   beforeEach(() => {
+    routerState.initialEntry = '/'
+    localStorage.clear()
     // Mock window.addEventListener for message events
     messageListeners = []
-    vi.spyOn(window, 'addEventListener').mockImplementation((event, handler) => {
-      if (event === 'message') {
-        messageListeners.push(handler as any)
-      }
-    })
-
-    vi.spyOn(window, 'removeEventListener').mockImplementation((event, handler) => {
-      if (event === 'message') {
-        const index = messageListeners.indexOf(handler as any)
-        if (index > -1) {
-          messageListeners.splice(index, 1)
+    vi.spyOn(window, 'addEventListener').mockImplementation(
+      (event, handler) => {
+        if (event === 'message') {
+          messageListeners.push(handler as any)
         }
       }
-    })
+    )
+
+    vi.spyOn(window, 'removeEventListener').mockImplementation(
+      (event, handler) => {
+        if (event === 'message') {
+          const index = messageListeners.indexOf(handler as any)
+          if (index > -1) {
+            messageListeners.splice(index, 1)
+          }
+        }
+      }
+    )
 
     // Mock window.location.reload
     Object.defineProperty(window, 'location', {
@@ -138,7 +156,10 @@ describe('App', () => {
     it.skip('should register message listener on mount', () => {
       render(<App />)
 
-      expect(window.addEventListener).toHaveBeenCalledWith('message', expect.any(Function))
+      expect(window.addEventListener).toHaveBeenCalledWith(
+        'message',
+        expect.any(Function)
+      )
     })
 
     it.skip('should handle X_BOOKMARKS_UPDATED message and reload page', async () => {
@@ -225,7 +246,10 @@ describe('App', () => {
 
       unmount()
 
-      expect(window.removeEventListener).toHaveBeenCalledWith('message', expect.any(Function))
+      expect(window.removeEventListener).toHaveBeenCalledWith(
+        'message',
+        expect.any(Function)
+      )
     })
 
     /**
@@ -359,6 +383,17 @@ describe('App', () => {
   })
 
   describe('Component rendering', () => {
+    it('shows recovery before rendering any route when storage is malformed', () => {
+      routerState.initialEntry = '/settings'
+      vi.spyOn(localStorageService, 'getCorruptedStorage').mockReturnValue('{}')
+
+      const { getByText } = render(<App />)
+
+      expect(getByText('Bookmark data needs recovery')).toBeTruthy()
+      expect(getByText('Download recovery copy')).toBeTruthy()
+      expect(getByText('Clear unreadable data and restart')).toBeTruthy()
+    })
+
     it('should render without crashing', () => {
       const { container } = render(<App />)
       expect(container).toBeTruthy()

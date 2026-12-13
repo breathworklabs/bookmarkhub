@@ -807,6 +807,30 @@ describe('dataValidation', () => {
         true
       )
     })
+
+    it('accepts legacy exports without organization fields', () => {
+      expect(validateImportData(validImportData)).toEqual({
+        valid: true,
+        errors: [],
+      })
+    })
+
+    it('rejects malformed optional backup organization data', () => {
+      const result = validateImportData({
+        ...validImportData,
+        views: [null],
+        tagCategories: {
+          categories: [{ id: 1 }],
+          tagCategoryMappings: { engineering: 42 },
+        },
+      })
+
+      expect(result.valid).toBe(false)
+      expect(result.errors).toContain('Found 1 invalid views')
+      expect(result.errors).toContain(
+        'Tag categories must contain categories and tagCategoryMappings'
+      )
+    })
   })
 
   describe('estimateStorageSize', () => {
