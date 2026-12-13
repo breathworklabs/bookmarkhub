@@ -17,6 +17,7 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 
 # Build the application
+ARG VITE_OPT_IN_SENTRY_DSN
 RUN npm run build
 
 # Production stage

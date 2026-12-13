@@ -1,4 +1,4 @@
-// Build with VITE_SENTRY_DSN=https://abc123@o123.ingest.de.sentry.io/123
+// Build with VITE_OPT_IN_SENTRY_DSN=https://abc123@o123.ingest.de.sentry.io/123
 import { preview } from 'vite'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'

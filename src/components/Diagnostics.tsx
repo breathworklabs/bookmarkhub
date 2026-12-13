@@ -52,7 +52,7 @@ export default function Diagnostics({
         Optional diagnostics · {state === 'on' ? 'On' : 'Off'}
       </Text>
       <Text fontSize="sm" mb="3">
-        Share error codes and the app version with Sentry. Sentry receives your
+        Share error codes and the app version with Sentry (USA). Sentry receives your
         IP address and browser headers. No bookmarks or session recordings.
         Change this in Settings. <a href="/privacy">Privacy policy</a>
       </Text>

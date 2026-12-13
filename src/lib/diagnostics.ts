@@ -1,6 +1,6 @@
 import { APP_VERSION } from '@/constants/app'
 
-const dsn = import.meta.env.VITE_SENTRY_DSN
+const dsn = import.meta.env.VITE_OPT_IN_SENTRY_DSN
 export const available =
   import.meta.env.PROD &&
   /^https:\/\/[a-f0-9]+@o\d+\.ingest(?:\.\w+)?\.sentry\.io\/\d+$/.test(
