@@ -1,11 +1,5 @@
-import { APP_VERSION } from '@/constants/app'
-
-const dsn = import.meta.env.VITE_OPT_IN_SENTRY_DSN
 export const available =
-  import.meta.env.PROD &&
-  /^https:\/\/[a-f0-9]+@o\d+\.ingest(?:\.\w+)?\.sentry\.io\/\d+$/.test(
-    dsn || ''
-  )
+  import.meta.env.PROD && import.meta.env.VITE_DIAGNOSTICS_ENABLED === 'true'
 export const preference = 'bookmarkhub-diagnostics-v1'
 let blocked = false
 export function choice() {
@@ -67,34 +61,15 @@ export async function reportFailure(code: Code) {
   if (now - (last.get(code) ?? 0) < 60000) return
   last.set(code, now)
   try {
-    const sdk = await import('@sentry/react')
-    if (choice() !== 'on') return
-    const client = new sdk.BrowserClient({
-      dsn,
-      integrations: [],
-      stackParser: sdk.defaultStackParser,
-      sendClientReports: false,
-      transport: (options) =>
-        sdk.makeFetchTransport({
-          ...options,
-          fetchOptions: { referrerPolicy: 'no-referrer', credentials: 'omit' },
-        }),
-      beforeSend: (event) =>
-        choice() === 'on'
-          ? {
-              type: undefined,
-              event_id: event.event_id,
-              timestamp: event.timestamp,
-              message: code,
-              level: 'error',
-              environment: 'production',
-              release: 'bookmarkhub@' + APP_VERSION,
-            }
-          : null,
+    await fetch('/api/diagnostics', {
+      method: 'POST',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      redirect: 'error',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+      signal: AbortSignal.timeout(7000),
     })
-    client.init()
-    client.captureEvent({ message: code })
-    await client.close(3000)
   } catch {
     /* Diagnostics must not interfere with normal operation. */
   }

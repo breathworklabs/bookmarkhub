@@ -57,9 +57,10 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node scripts/test-library.mjs
       - run: npx playwright test tests/e2e/extension-import.spec.ts --project=chromium --workers=2 --fully-parallel
-      - name: Verify consent and inspect intercepted Sentry events
+      - name: Verify consent and inspect local diagnostic requests
         env:
-          VITE_OPT_IN_SENTRY_DSN: https://abc123@o123.ingest.us.sentry.io/123
+          VITE_DIAGNOSTICS_ENABLED: 'true'
         run: |
           npm run build
           node scripts/test-diagnostics.mjs
+          node scripts/test-diagnostic-relay.mjs

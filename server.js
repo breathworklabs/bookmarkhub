@@ -1,3 +1,4 @@
+import { diagnostics } from './diagnostics-server.js'
 import express from 'express'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -31,7 +32,6 @@ app.use(
           "'self'",
           'https://api.twitter.com',
           'https://x.com',
-          'https://*.sentry.io',
           'https://cloudflareinsights.com',
           'https://bookmarkhub-share-api.bartlomiej-sobera.workers.dev',
         ],
@@ -45,6 +45,7 @@ app.use(
 
 // Compression middleware
 app.use(compression())
+app.use('/api/diagnostics', diagnostics(process.env.SENTRY_DSN))
 
 // Health check endpoint
 app.get('/health', (req, res) => {

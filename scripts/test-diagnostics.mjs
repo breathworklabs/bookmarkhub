@@ -1,4 +1,4 @@
-// Build with VITE_OPT_IN_SENTRY_DSN=https://abc123@o123.ingest.de.sentry.io/123
+// Build with VITE_DIAGNOSTICS_ENABLED=true
 import { preview } from 'vite'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
@@ -13,6 +13,10 @@ try {
   const base = server.resolvedUrls.local[0]
   await page.route('**/*', async (route) => {
     const req = route.request()
+    if (req.url() === base + 'api/diagnostics') {
+      events.push(req)
+      return route.fulfill({ status: 204 })
+    }
     if (req.url().startsWith(base)) return route.continue()
     if (new URL(req.url()).hostname.endsWith('.sentry.io')) {
       events.push(req)
@@ -41,8 +45,8 @@ try {
   assert.equal(events.length, 1)
   assert.equal(events[0].headers().referer, undefined)
   assert.ok(!events[0].postData().includes('SECRET'))
-  const data = JSON.parse(events[0].postData().split('\n')[2])
-  assert.equal(data.message, 'uncaught_error')
+  const data = JSON.parse(events[0].postData())
+  assert.deepEqual(data, { code: 'uncaught_error' })
   console.log(Object.keys(data))
   await panel.getByText('Disable diagnostics').click()
   await page.reload()
