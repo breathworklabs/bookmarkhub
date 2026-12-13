@@ -1,3 +1,4 @@
+import SystemHealth from './components/SystemHealth'
 import ExtensionImport from './components/ExtensionImport'
 import {
   ChakraProvider,
@@ -65,7 +66,7 @@ function StorageRecoveryGate({ children }: { children: ReactNode }) {
   const clearAndRestart = async () => {
     if (
       !window.confirm(
-        'Clear the unreadable local data and start fresh? Download a recovery copy first if you may need it.'
+        'Clear unreadable data and all local backups? Download a recovery copy first if you may need it.'
       )
     ) {
       return
@@ -83,7 +84,7 @@ function StorageRecoveryGate({ children }: { children: ReactNode }) {
       p={6}
       bg="var(--color-bg-primary)"
     >
-      <VStack gap={5} maxW="520px" textAlign="center">
+      <VStack gap={5} maxW="520px" maxH="90vh" overflowY="auto" textAlign="center">
         <Heading size="lg" color="var(--color-error)">
           Bookmark data needs recovery
         </Heading>
@@ -91,6 +92,7 @@ function StorageRecoveryGate({ children }: { children: ReactNode }) {
           BookmarkHub cannot read its saved data. It has been preserved, and
           syncing is paused until you recover it or choose to start fresh.
         </Text>
+        <SystemHealth />
         <Button onClick={downloadRecoveryCopy} colorPalette="blue">
           Download recovery copy
         </Button>
@@ -235,7 +237,7 @@ function AppContent() {
         justifyContent="center"
         bg="var(--color-bg-primary)"
       >
-        <VStack gap={4} maxW="400px" textAlign="center">
+        <VStack gap={4} maxW="440px" maxH="95vh" overflowY="auto" textAlign="center">
           <Text color="var(--color-error)" fontSize="lg" fontWeight="600">
             Initialization Error
           </Text>
@@ -243,8 +245,9 @@ function AppContent() {
             {error}
           </Text>
           <Text color="var(--color-text-tertiary)" fontSize="xs">
-            Using offline mode with sample data
+            Check your library or restore a backup below.
           </Text>
+          <SystemHealth />
         </VStack>
       </Box>
     )

@@ -283,8 +283,10 @@ const PrivacyPolicy = () => {
                       lineHeight: '1.6',
                     }}
                   >
-                    All your data is stored locally in your browser using
-                    localStorage:
+                    Your library uses IndexedDB and localStorage in this browser.
+                    Up to three local recovery copies are kept on this device.
+                    Clearing site data removes these copies. Download a backup
+                    in Settings before clearing data or changing devices.
                   </Text>
                   <VStack alignItems="stretch" gap={2} pl={4}>
                     <Text

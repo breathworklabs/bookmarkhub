@@ -1,3 +1,4 @@
+import SystemHealth from './SystemHealth'
 import {
   Box,
   Flex,
@@ -97,7 +98,7 @@ const SettingsPage = () => {
   const handleClearAllData = async () => {
     if (
       !confirm(
-        'Clear all bookmarks and data? This cannot be undone.\n\nYou can re-import bookmarks from the Chrome extension.'
+        'Clear all bookmarks and local recovery copies? This cannot be undone.\n\nYou can re-import bookmarks from the Chrome extension.'
       )
     ) {
       return
@@ -1010,6 +1011,7 @@ const SettingsPage = () => {
                         overflow="hidden"
                       >
                         <VStack alignItems="stretch" gap={3}>
+                          <SystemHealth />
                           {/* Export Format */}
                           <Box
                             p={4}

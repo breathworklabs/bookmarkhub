@@ -40,6 +40,16 @@ const getBookmarkDate = (bookmark: Bookmark): Date => {
  * Optimized single-pass bookmark filtering
  * Instead of creating 9 intermediate arrays, we filter everything in one pass
  */
+const searchIndex=new WeakMap<Bookmark,string[]>()
+function searchFields(row:Bookmark){
+  let fields=searchIndex.get(row)
+  if(!fields){
+    fields=[row.title,row.content,row.author,row.domain,...row.tags].map(field=>field.toLowerCase())
+    searchIndex.set(row,fields)
+  }
+  return fields
+}
+
 export const filterBookmarksOptimized = ({
   bookmarks,
   selectedTags,
@@ -203,13 +213,7 @@ export const filterBookmarksOptimized = ({
 
     // 5. Search query filter
     if (hasSearchQuery) {
-      const matchesSearch =
-        bookmark.title.toLowerCase().includes(lowerQuery) ||
-        bookmark.content.toLowerCase().includes(lowerQuery) ||
-        bookmark.author.toLowerCase().includes(lowerQuery) ||
-        bookmark.domain.toLowerCase().includes(lowerQuery) ||
-        bookmark.tags.some((tag) => tag.toLowerCase().includes(lowerQuery))
-
+      const matchesSearch = searchFields(bookmark).some(field=>field.includes(lowerQuery))
       if (!matchesSearch) return false
     }
 

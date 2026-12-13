@@ -1,7 +1,8 @@
 import { Box, VStack, HStack, Text, Heading, Badge } from '@chakra-ui/react'
 import { LuArrowLeft } from 'react-icons/lu'
 import { useNavigate } from 'react-router-dom'
-import { CHROME_IMPORT_RELEASE } from '@/data/changelog'
+import {APP_VERSION} from '@/constants/app'
+import { STABILITY_RELEASE, CHROME_IMPORT_RELEASE } from '@/data/changelog'
 
 interface Release {
   title?: string
@@ -12,6 +13,15 @@ interface Release {
 }
 
 const releases: Release[] = [
+  {
+    version: APP_VERSION,
+    date: STABILITY_RELEASE.date,
+    tag: 'minor',
+    changes: STABILITY_RELEASE.changes.map(({ type, description }) => ({
+      type: type === 'feature' ? 'feat' : type,
+      text: description,
+    })),
+  },
   {
     version: CHROME_IMPORT_RELEASE.version,
     title: CHROME_IMPORT_RELEASE.title,

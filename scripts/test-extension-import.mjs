@@ -76,6 +76,7 @@ try {
   browser.setDefaultTimeout(12000)
   const count = Number(process.env.ROWS || 2)
   let failOnce = true
+  let transient = !!process.env.RETRY_503
   await browser.route('**/*', async (route) => {
     const { hostname, pathname, searchParams } = new URL(route.request().url())
     if (hostname === 'bookmarkhub.app') {
@@ -93,6 +94,10 @@ try {
       })
     if (!pathname.endsWith('/Bookmarks')) return route.abort()
     const start = Number(JSON.parse(searchParams.get('variables')).cursor || 0)
+    if (transient) {
+      transient = false
+      return route.fulfill({ status: 503, body: 'temporary failure' })
+    }
     if (start && failOnce) {
       failOnce = false
       return route.fulfill({ json: { errors: [{ message: 'test' }] } })
@@ -190,7 +195,7 @@ try {
   const data = await state()
   assert.equal(data.metadata.totalBookmarks, count)
   assert.ok(data.lastExtensionBatch)
-  if (count >= 2000) assert.ok(data.snapshot)
+  assert.match(data.snapshot, /^records:/)
   const sw = browser.serviceWorkers()[0]
   assert.deepEqual(await sw.evaluate(() => chrome.storage.local.get(null)), {})
   await app.reload()
@@ -209,13 +214,21 @@ try {
     await second.waitForLoadState('domcontentloaded')
     await second.getByText(/duplicates skipped/).waitFor()
     await second.waitForURL('https://bookmarkhub.app/')
-    assert.equal((await state()).bookmarks.length, count)
+    assert.equal((await state()).metadata.totalBookmarks, count)
     assert.notEqual((await state()).lastExtensionBatch, data.lastExtensionBatch)
     assert.deepEqual(
       await sw.evaluate(() => chrome.storage.local.get(null)),
       {}
     )
   }
+  await app.goto('https://bookmarkhub.app/settings')
+  const health = app.getByTestId('system-health')
+  await health.getByText(/IndexedDB/).waitFor()
+  if (process.env.RETRY_503)
+    await health.getByText(/Chrome extension · 1.1.1/).waitFor()
+  await health.getByText('Create backup').click()
+  await health.getByText('Backup saved.').waitFor()
+  await health.getByText('Restore', { exact: true }).first().waitFor()
   console.log('OK', count, data.snapshot ? 'IndexedDB' : 'inline')
 } finally {
   await browser.close()

@@ -296,6 +296,74 @@ export const useInitializeApp = () => {
     }
   }, [])
 
+  useEffect(() => {
+    if (
+      !hasExistingBookmarks ||
+      isInitializing ||
+      typeof indexedDB === 'undefined'
+    )
+      return
+    const timer = setTimeout(() => {
+      localStorageService
+        .backup(true)
+        .catch(() =>
+          toast.error(
+            'Automatic backup unavailable. Export a copy in Settings.'
+          )
+        )
+    }, 1000)
+    return () => clearTimeout(timer)
+  }, [hasExistingBookmarks, isInitializing])
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    let active = true
+    const refresh = async () => {
+      if (!active) return
+      const state = useBookmarkStore.getState()
+      if (state.isLoading) {
+        timer = setTimeout(refresh, 200)
+        return
+      }
+      await state.loadBookmarks()
+      useViewStore.getState().loadViews()
+    }
+    const changed = (event: StorageEvent) => {
+      if (
+        event.key === 'x-bookmark-manager-data' &&
+        event.oldValue &&
+        event.newValue
+      ) {
+        try {
+          const old = JSON.parse(event.oldValue),
+            next = JSON.parse(event.newValue)
+          if (
+            old.snapshot === next.snapshot &&
+            old.metadata?.lastUpdate === next.metadata?.lastUpdate &&
+            !old.bookmarks?.length &&
+            !next.bookmarks?.length
+          )
+            return
+        } catch {
+          return
+        }
+      } else if (
+        event.key !== null &&
+        event.key !== 'x-bookmark-manager-data' &&
+        event.key !== 'bookmarkhub_views'
+      )
+        return
+      clearTimeout(timer)
+      timer = setTimeout(refresh, 120)
+    }
+    window.addEventListener('storage', changed)
+    return () => {
+      active = false
+      clearTimeout(timer)
+      window.removeEventListener('storage', changed)
+    }
+  }, [])
+
   // Validate bookmarks on app open
   useEffect(() => {
     // Only validate if we have existing bookmarks

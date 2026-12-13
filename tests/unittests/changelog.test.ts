@@ -18,7 +18,7 @@ describe('Changelog data', () => {
 
   it('each entry should have required fields', () => {
     for (const entry of CHANGELOG) {
-      expect(entry.version).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      expect(entry.version).toMatch(/^\d{4}-\d{2}-\d{2}(?:\.\d{2})?$/)
       expect(entry.title).toBeTruthy()
       expect(entry.date).toBeTruthy()
       expect(entry.changes.length).toBeGreaterThan(0)

@@ -1,8 +1,18 @@
 import {
-  readSnapshot,
-  writeSnapshot,
-  removeSnapshot,
-} from './bookmarkSnapshots'
+  withLibraryLock,
+  isLibrary,
+  createLibrary,
+  readLibrary,
+  discardLibrary,
+  addRecord,
+  editRecord,
+  clearDatabase,
+  supportsDatabase,
+  keepCopy,
+  listCopies,
+  readCopy,
+} from './libraryDatabase'
+import { readSnapshot, removeSnapshot } from './bookmarkSnapshots'
 /**
  * Local Storage Service for X Bookmark Manager
  * Privacy-focused bookmark storage using browser localStorage
@@ -296,34 +306,60 @@ class LocalStorageService {
 
   private async commitLibrary(storage: ConsolidatedStorage): Promise<boolean> {
     const previous = storage.snapshot
-    if (
-      !previous &&
-      (typeof indexedDB === 'undefined' ||
-        JSON.stringify(storage).length < 3500000)
-    ) {
-      if (this.setStorage(storage)) return true
-      if (typeof indexedDB === 'undefined') return false
+    if (!supportsDatabase()) return this.setStorage(storage)
+    storage.metadata = {
+      ...this.getDefaultStorage().metadata,
+      ...storage.metadata,
+      totalBookmarks: storage.bookmarks.length,
+      lastUpdate: new Date().toISOString(),
     }
     const baseline = localStorage.getItem(STORAGE_KEY)
-    const next = await writeSnapshot(storage.bookmarks)
+    const next = await createLibrary(storage.bookmarks)
     // Keep the old pointer until the new snapshot can be read back.
     try {
-      if ((await readSnapshot(next)).length !== storage.bookmarks.length)
+      if ((await readLibrary(next)).length !== storage.bookmarks.length)
         throw new Error('Incomplete library snapshot')
     } catch (error) {
-      await removeSnapshot(next)
+      await discardLibrary(next)
       throw error
     }
-    if (
-      baseline !== localStorage.getItem(STORAGE_KEY) ||
-      !this.setStorage({ ...storage, bookmarks: [], snapshot: next })
-    ) {
-      await removeSnapshot(next)
+    // A settings write can land while the browser is copying a large library.
+    // Preserve it, but never commit over a newer library or an explicit clear.
+    const latest = localStorage.getItem(STORAGE_KEY)
+    if (baseline !== latest) {
+      try {
+        const before = this.parseStorage(baseline ?? '')
+        const current = this.parseStorage(latest ?? '')
+        if (
+          before.snapshot !== current.snapshot ||
+          JSON.stringify(before.bookmarks) !==
+            JSON.stringify(current.bookmarks) ||
+          JSON.stringify(before.appState) !==
+            JSON.stringify(current.appState) ||
+          before.metadata?.lastUpdate !== current.metadata?.lastUpdate
+        )
+          throw new Error('Conflicting write')
+        storage.uiPreferences = current.uiPreferences
+        storage.consent = current.consent
+        if (
+          JSON.stringify(current.extensionSettings) !==
+          JSON.stringify(before.extensionSettings)
+        )
+          storage.extensionSettings = current.extensionSettings
+      } catch {
+        await discardLibrary(next)
+        return false
+      }
+    }
+    if (!this.setStorage({ ...storage, bookmarks: [], snapshot: next })) {
+      await discardLibrary(next)
       return false
     }
-    void removeSnapshot(previous).catch((error) =>
-      logger.warn('Snapshot cleanup failed', error)
-    )
+    void (
+      previous && isLibrary(previous)
+        ? discardLibrary(previous)
+        : removeSnapshot(previous)
+    ).catch((error) => logger.warn('Snapshot cleanup failed', error))
     return true
   }
 
@@ -331,7 +367,27 @@ class LocalStorageService {
     return this.commitLibrary({ ...this.getStorage(), bookmarks })
   }
 
-  async saveExtensionBatch(batch: string, bookmarks: StoredBookmark[]) {
+  async mergeBatch<T>(
+    batch: string,
+    merge: (rows: StoredBookmark[]) => { rows: StoredBookmark[]; result: T }
+  ) {
+    return withLibraryLock(async () => {
+      const current = await this.readRows()
+      if (this.getStorage().lastExtensionBatch === batch) return null
+      const { rows, result } = merge(current)
+      if (current.length && supportsDatabase())
+        await keepCopy(this.makeExport(current, this.getStorage()))
+      await this.saveExtensionBatch(batch, rows)
+      if (
+        (await this.readRows()).length !== rows.length ||
+        this.getStorage().lastExtensionBatch !== batch
+      )
+        throw new Error('Could not verify the saved library.')
+      return result
+    })
+  }
+
+  private async saveExtensionBatch(batch: string, bookmarks: StoredBookmark[]) {
     const storage = this.getStorage()
     storage.bookmarks = bookmarks
     storage.lastExtensionBatch = batch
@@ -352,10 +408,19 @@ class LocalStorageService {
   }
 
   // Bookmark operations
-  async getBookmarks(): Promise<StoredBookmark[]> {
+  getBookmarks() {
+    return withLibraryLock(() => this.readRows())
+  }
+
+  private async readRows(): Promise<StoredBookmark[]> {
     const storage = this.getStorage()
     const bookmarks = storage.snapshot
-      ? [...(await readSnapshot(storage.snapshot)), ...storage.bookmarks]
+      ? [
+          ...(await (isLibrary(storage.snapshot)
+            ? readLibrary(storage.snapshot)
+            : readSnapshot(storage.snapshot))),
+          ...storage.bookmarks,
+        ]
       : storage.bookmarks
     if (storage.snapshot && this.getStorage().snapshot !== storage.snapshot)
       throw new Error('Library changed in another tab. Please retry.')
@@ -406,9 +471,25 @@ class LocalStorageService {
     })
 
     // Save migrated bookmarks if needed
-    if (needsUpdate) {
-      await this.saveLibrary(migratedBookmarks)
-    }
+    const migrating =
+      supportsDatabase() &&
+      bookmarks.length &&
+      (!isLibrary(storage.snapshot) || storage.bookmarks.length > 0)
+    if (migrating) {
+      // Leave the source intact if backup or migration fails.
+      try {
+        await keepCopy(this.makeExport(migratedBookmarks, storage))
+        if (
+          !(await this.commitLibrary({
+            ...storage,
+            bookmarks: migratedBookmarks,
+          }))
+        )
+          throw new Error('Library changed. Retry migration.')
+      } catch (error) {
+        logger.warn('Migration deferred. Original library preserved.', error)
+      }
+    } else if (needsUpdate) await this.saveLibrary(migratedBookmarks)
 
     return migratedBookmarks.sort(
       (a, b) =>
@@ -416,45 +497,128 @@ class LocalStorageService {
     )
   }
 
-  async createBookmark(bookmark: BookmarkInsert): Promise<StoredBookmark> {
-    const bookmarks = await this.getBookmarks()
-    const newId =
-      bookmarks.length > 0 ? Math.max(...bookmarks.map((b) => b.id)) + 1 : 1
-
-    const now = new Date().toISOString()
-    const newBookmark: StoredBookmark = {
-      ...bookmark,
-      id: bookmark.id || newId,
-      collections: bookmark.collections || ['uncategorized'],
-      primaryCollection: bookmark.primaryCollection || 'uncategorized',
-      is_deleted: false,
-      created_at: now,
-      updated_at: now,
+  private notifyEdit(delta: number) {
+    // IndexedDB is authoritative. A full localStorage must not turn a committed edit into a failed operation.
+    const current = this.getStorage()
+    current.metadata = {
+      ...current.metadata,
+      lastUpdate: new Date().toISOString(),
+      totalBookmarks: Math.max(0, current.metadata.totalBookmarks + delta),
     }
-
-    const updatedBookmarks = [newBookmark, ...bookmarks]
-    const storage = this.getStorage()
-    const metadata = storage.metadata
-    storage.bookmarks = updatedBookmarks
-    storage.metadata = {
-      ...this.getDefaultStorage().metadata,
-      ...metadata,
-      totalBookmarks: updatedBookmarks.length,
-      lastUpdate: now,
-    }
-
-    if (await this.commitLibrary(storage)) {
-      return newBookmark
-    }
-
-    throw new Error('Failed to save bookmark to localStorage')
+    this.setStorage(current)
   }
 
-  async updateBookmark(
+  hasRecordLibrary() {
+    return isLibrary(this.getStorage().snapshot)
+  }
+
+  private activeLibrary() {
+    if (!supportsDatabase()) return
+    const storage = this.getStorage()
+    if (isLibrary(storage.snapshot) && !storage.bookmarks.length)
+      return storage.snapshot
+  }
+
+  appendBatch(items: BookmarkInsert[], removeDemo: boolean) {
+    return withLibraryLock(async () => {
+      const previous = await this.readRows()
+      const existing = removeDemo
+        ? previous.filter((row) => row.user_id !== 'demo-user')
+        : previous
+      const storage = this.getStorage()
+      if (previous.length && supportsDatabase())
+        await keepCopy(this.makeExport(previous, storage))
+      let id = existing.reduce(
+        (max, row) => Math.max(max, Math.ceil(row.id)),
+        0
+      )
+      const now = new Date().toISOString()
+      const added = items.map((item) => ({
+        ...item,
+        id: ++id,
+        created_at: now,
+        updated_at: now,
+        is_deleted: false,
+        collections: item.collections || ['uncategorized'],
+        primaryCollection: item.primaryCollection || 'uncategorized',
+      }))
+      storage.bookmarks = [...added, ...existing]
+      storage.metadata = {
+        ...storage.metadata,
+        totalBookmarks: storage.bookmarks.length,
+        lastUpdate: now,
+      }
+      if (!(await this.commitLibrary(storage)))
+        throw new Error('Could not save import. Existing bookmarks were kept.')
+      return storage.bookmarks
+    })
+  }
+
+  async createBookmark(bookmark: BookmarkInsert): Promise<StoredBookmark> {
+    return withLibraryLock(async () => {
+      const key = this.activeLibrary()
+      if (key) {
+        const now = new Date().toISOString()
+        const saved = await addRecord(key, {
+          ...bookmark,
+          id: bookmark.id || 0,
+          collections: bookmark.collections || ['uncategorized'],
+          primaryCollection: bookmark.primaryCollection || 'uncategorized',
+          is_deleted: false,
+          created_at: now,
+          updated_at: now,
+        })
+        this.notifyEdit(1)
+        return saved
+      }
+      const bookmarks = await this.readRows()
+      const newId =
+        bookmarks.length > 0 ? Math.max(...bookmarks.map((b) => b.id)) + 1 : 1
+
+      const now = new Date().toISOString()
+      const newBookmark: StoredBookmark = {
+        ...bookmark,
+        id: bookmark.id || newId,
+        collections: bookmark.collections || ['uncategorized'],
+        primaryCollection: bookmark.primaryCollection || 'uncategorized',
+        is_deleted: false,
+        created_at: now,
+        updated_at: now,
+      }
+
+      const updatedBookmarks = [newBookmark, ...bookmarks]
+      const storage = this.getStorage()
+      const metadata = storage.metadata
+      storage.bookmarks = updatedBookmarks
+      storage.metadata = {
+        ...this.getDefaultStorage().metadata,
+        ...metadata,
+        totalBookmarks: updatedBookmarks.length,
+        lastUpdate: now,
+      }
+
+      if (await this.commitLibrary(storage)) {
+        return newBookmark
+      }
+
+      throw new Error('Failed to save bookmark to localStorage')
+    })
+  }
+
+  async updateBookmark(id: number, updates: Partial<StoredBookmark>) {
+    return withLibraryLock(() => this.updateUnlocked(id, updates))
+  }
+  private async updateUnlocked(
     id: number,
     updates: Partial<StoredBookmark>
   ): Promise<StoredBookmark> {
-    const bookmarks = await this.getBookmarks()
+    const key = this.activeLibrary()
+    if (key) {
+      const saved = await editRecord(key, id, updates)
+      this.notifyEdit(0)
+      return saved
+    }
+    const bookmarks = await this.readRows()
     const index = bookmarks.findIndex((b) => b.id === id)
 
     if (index === -1) {
@@ -479,30 +643,46 @@ class LocalStorageService {
   }
 
   async deleteBookmark(id: number): Promise<void> {
-    const bookmarks = await this.getBookmarks()
-    const filteredBookmarks = bookmarks.filter((b) => b.id !== id)
+    return withLibraryLock(async () => {
+      const key = this.activeLibrary()
+      if (key) {
+        await editRecord(key, id, 'delete')
+        this.notifyEdit(-1)
+        return
+      }
+      const bookmarks = await this.readRows()
+      const filteredBookmarks = bookmarks.filter((b) => b.id !== id)
 
-    if (filteredBookmarks.length === bookmarks.length) {
-      throw new Error(`Bookmark with id ${id} not found`)
-    }
+      if (filteredBookmarks.length === bookmarks.length) {
+        throw new Error(`Bookmark with id ${id} not found`)
+      }
 
-    if (await this.saveLibrary(filteredBookmarks)) {
-      await this.updateMetadata()
-      return
-    }
+      if (await this.saveLibrary(filteredBookmarks)) {
+        await this.updateMetadata()
+        return
+      }
 
-    throw new Error('Failed to delete bookmark from localStorage')
+      throw new Error('Failed to delete bookmark from localStorage')
+    })
   }
 
   async toggleBookmarkStar(id: number): Promise<StoredBookmark> {
-    const bookmarks = await this.getBookmarks()
-    const bookmark = bookmarks.find((b) => b.id === id)
+    return withLibraryLock(async () => {
+      const key = this.activeLibrary()
+      if (key) {
+        const saved = await editRecord(key, id, 'toggle')
+        this.notifyEdit(0)
+        return saved
+      }
+      const bookmarks = await this.readRows()
+      const bookmark = bookmarks.find((b) => b.id === id)
 
-    if (!bookmark) {
-      throw new Error(`Bookmark with id ${id} not found`)
-    }
+      if (!bookmark) {
+        throw new Error(`Bookmark with id ${id} not found`)
+      }
 
-    return this.updateBookmark(id, { is_starred: !bookmark.is_starred })
+      return this.updateUnlocked(id, { is_starred: !bookmark.is_starred })
+    })
   }
 
   async searchBookmarks(query: string): Promise<StoredBookmark[]> {
@@ -563,63 +743,75 @@ class LocalStorageService {
   }
 
   async permanentlyDeleteBookmark(id: number): Promise<void> {
-    const bookmarks = await this.getBookmarks()
-    const filteredBookmarks = bookmarks.filter((b) => b.id !== id)
+    return withLibraryLock(async () => {
+      const key = this.activeLibrary()
+      if (key) {
+        await editRecord(key, id, 'delete')
+        this.notifyEdit(-1)
+        return
+      }
+      const bookmarks = await this.readRows()
+      const filteredBookmarks = bookmarks.filter((b) => b.id !== id)
 
-    if (filteredBookmarks.length === bookmarks.length) {
-      throw new Error(`Bookmark with id ${id} not found`)
-    }
+      if (filteredBookmarks.length === bookmarks.length) {
+        throw new Error(`Bookmark with id ${id} not found`)
+      }
 
-    if (await this.saveLibrary(filteredBookmarks)) {
-      await this.updateMetadata()
-      return
-    }
+      if (await this.saveLibrary(filteredBookmarks)) {
+        await this.updateMetadata()
+        return
+      }
 
-    throw new Error('Failed to permanently delete bookmark from localStorage')
+      throw new Error('Failed to permanently delete bookmark from localStorage')
+    })
   }
 
   async emptyTrash(): Promise<void> {
-    const bookmarks = await this.getBookmarks()
-    const activeBookmarks = bookmarks.filter((b) => !b.is_deleted)
+    return withLibraryLock(async () => {
+      const bookmarks = await this.readRows()
+      const activeBookmarks = bookmarks.filter((b) => !b.is_deleted)
 
-    if (await this.saveLibrary(activeBookmarks)) {
-      await this.updateMetadata()
-      return
-    }
+      if (await this.saveLibrary(activeBookmarks)) {
+        await this.updateMetadata()
+        return
+      }
 
-    throw new Error('Failed to empty trash')
+      throw new Error('Failed to empty trash')
+    })
   }
 
   async cleanupOldTrash(daysOld: number = 30): Promise<number> {
-    const bookmarks = await this.getBookmarks()
-    const cutoffDate = new Date()
-    cutoffDate.setDate(cutoffDate.getDate() - daysOld)
-    const cutoffTime = cutoffDate.getTime()
+    return withLibraryLock(async () => {
+      const bookmarks = await this.readRows()
+      const cutoffDate = new Date()
+      cutoffDate.setDate(cutoffDate.getDate() - daysOld)
+      const cutoffTime = cutoffDate.getTime()
 
-    let deletedCount = 0
-    const filteredBookmarks = bookmarks.filter((bookmark) => {
-      if (bookmark.is_deleted && bookmark.deleted_at) {
-        const deletedTime = new Date(bookmark.deleted_at).getTime()
-        if (deletedTime < cutoffTime) {
-          deletedCount++
-          return false // Remove old deleted bookmarks
+      let deletedCount = 0
+      const filteredBookmarks = bookmarks.filter((bookmark) => {
+        if (bookmark.is_deleted && bookmark.deleted_at) {
+          const deletedTime = new Date(bookmark.deleted_at).getTime()
+          if (deletedTime < cutoffTime) {
+            deletedCount++
+            return false // Remove old deleted bookmarks
+          }
+        }
+        return true // Keep everything else
+      })
+
+      if (deletedCount > 0) {
+        if (await this.saveLibrary(filteredBookmarks)) {
+          await this.updateMetadata()
         }
       }
-      return true // Keep everything else
+
+      return deletedCount
     })
-
-    if (deletedCount > 0) {
-      if (await this.saveLibrary(filteredBookmarks)) {
-        await this.updateMetadata()
-      }
-    }
-
-    return deletedCount
   }
 
   // Metadata operations
   private async updateMetadata(): Promise<void> {
-    const bookmarks = await this.getBookmarks()
+    const bookmarks = await this.readRows()
     const storage = this.getStorage()
     const currentMetadata =
       storage.metadata ?? this.getDefaultStorage().metadata
@@ -655,12 +847,20 @@ class LocalStorageService {
     }
     settings?: Record<string, unknown>
   }> {
-    const [bookmarks, metadata] = await Promise.all([
-      this.getBookmarks(),
-      this.getMetadata(),
-    ])
+    return withLibraryLock(async () =>
+      this.makeExport(await this.readRows(), this.getStorage())
+    )
+  }
 
-    const consolidated = this.getStorage()
+  private makeExport(
+    bookmarks: StoredBookmark[],
+    consolidated: ConsolidatedStorage
+  ) {
+    const metadata = {
+      ...this.getDefaultStorage().metadata,
+      ...consolidated.metadata,
+      totalBookmarks: bookmarks.length,
+    }
     const views = this.readJsonArray('bookmarkhub_views')
     const tagCategories = this.readTagCategories()
     const settings = this.readSettings(consolidated.extensionSettings)
@@ -676,17 +876,50 @@ class LocalStorageService {
     }
   }
 
-  async importData(data: {
-    bookmarks?: StoredBookmark[]
-    metadata?: AppMetadata
-    version?: string
-    views?: unknown[]
-    tagCategories?: {
-      categories: unknown[]
-      tagCategoryMappings: Record<string, string>
-    }
-    settings?: Record<string, unknown>
-  }): Promise<void> {
+  async backup(daily = false) {
+    return withLibraryLock(async () => {
+      const latest = (await listCopies())[0]
+      if (daily && latest && Date.now() - latest < 86400000) return latest
+      const rows = await this.readRows()
+      if (!rows.length) return null
+      if (daily && (await listCopies())[0] !== latest)
+        return (await listCopies())[0]
+      return keepCopy(this.makeExport(rows, this.getStorage()))
+    })
+  }
+
+  async restoreCopy(timestamp: number) {
+    const data = await readCopy(timestamp)
+    return withLibraryLock(async () => {
+      const raw = this.getCorruptedStorage()
+      if (raw !== null) localStorage.removeItem(STORAGE_KEY)
+      try {
+        await this.restoreData(data, true)
+      } catch (error) {
+        if (raw !== null) localStorage.setItem(STORAGE_KEY, raw)
+        throw error
+      }
+    })
+  }
+
+  async importData(data: Parameters<LocalStorageService['restoreData']>[0]) {
+    return withLibraryLock(() => this.restoreData(data))
+  }
+
+  private async restoreData(
+    data: {
+      bookmarks?: StoredBookmark[]
+      metadata?: AppMetadata
+      version?: string
+      views?: unknown[]
+      tagCategories?: {
+        categories: unknown[]
+        tagCategoryMappings: Record<string, string>
+      }
+      settings?: Record<string, unknown>
+    },
+    recovering = false
+  ): Promise<void> {
     const viewsKey = 'bookmarkhub_views'
     const tagCategoriesKey = 'tag-categories-storage'
     const transactionKeys = [
@@ -706,6 +939,25 @@ class LocalStorageService {
       const storage = this.getStorage()
 
       if (data.bookmarks) {
+        if (
+          supportsDatabase() &&
+          (storage.snapshot || storage.bookmarks.length)
+        ) {
+          try {
+            const previous = storage.snapshot
+              ? [
+                  ...(await (isLibrary(storage.snapshot)
+                    ? readLibrary(storage.snapshot)
+                    : readSnapshot(storage.snapshot))),
+                  ...storage.bookmarks,
+                ]
+              : storage.bookmarks
+            if (previous.length)
+              await keepCopy(this.makeExport(previous, storage))
+          } catch (error) {
+            if (!recovering) throw error
+          }
+        }
         delete storage.lastExtensionBatch
         storage.bookmarks = data.bookmarks.map((bookmark) => ({
           ...bookmark,
@@ -721,7 +973,9 @@ class LocalStorageService {
       storage.metadata = {
         ...this.getDefaultStorage().metadata,
         ...storage.metadata,
-        totalBookmarks: storage.bookmarks.length,
+        totalBookmarks: data.bookmarks
+          ? storage.bookmarks.length
+          : storage.metadata.totalBookmarks,
         lastUpdate: new Date().toISOString(),
       }
 
@@ -878,27 +1132,34 @@ class LocalStorageService {
   }
 
   async clearAllData(): Promise<void> {
-    if (!this.isAvailable()) {
-      throw new Error('localStorage is not available')
-    }
+    return withLibraryLock(async () => {
+      if (!this.isAvailable()) {
+        throw new Error('localStorage is not available')
+      }
 
-    try {
-      const snapshot = this.getStorage().snapshot
-      // Remove consolidated storage
-      localStorage.removeItem(STORAGE_KEY)
-      await removeSnapshot(snapshot)
+      try {
+        const snapshot =
+          this.getCorruptedStorage() === null
+            ? this.getStorage().snapshot
+            : undefined
+        if (supportsDatabase()) await clearDatabase()
+        localStorage.removeItem('bookmarkhub-import-history')
+        // Remove consolidated storage
+        localStorage.removeItem(STORAGE_KEY)
+        if (!isLibrary(snapshot)) await removeSnapshot(snapshot)
 
-      // Also remove legacy keys if they exist
-      localStorage.removeItem(LEGACY_STORAGE_KEYS.BOOKMARKS)
-      localStorage.removeItem(LEGACY_STORAGE_KEYS.COLLECTIONS)
-      localStorage.removeItem(LEGACY_STORAGE_KEYS.BOOKMARK_COLLECTIONS)
-      localStorage.removeItem(LEGACY_STORAGE_KEYS.SETTINGS)
-      localStorage.removeItem(LEGACY_STORAGE_KEYS.METADATA)
-    } catch (error) {
-      throw new Error(
-        `Failed to clear data: ${error instanceof Error ? error.message : 'Unknown error'}`
-      )
-    }
+        // Also remove legacy keys if they exist
+        localStorage.removeItem(LEGACY_STORAGE_KEYS.BOOKMARKS)
+        localStorage.removeItem(LEGACY_STORAGE_KEYS.COLLECTIONS)
+        localStorage.removeItem(LEGACY_STORAGE_KEYS.BOOKMARK_COLLECTIONS)
+        localStorage.removeItem(LEGACY_STORAGE_KEYS.SETTINGS)
+        localStorage.removeItem(LEGACY_STORAGE_KEYS.METADATA)
+      } catch (error) {
+        throw new Error(
+          `Failed to clear data: ${error instanceof Error ? error.message : 'Unknown error'}`
+        )
+      }
+    })
   }
 
   // Utility methods
