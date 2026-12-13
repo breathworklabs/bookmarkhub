@@ -15,6 +15,7 @@ import TagChip from './tags/TagChip'
 import LazyImage from './LazyImage'
 import { formatDistanceToNow } from 'date-fns'
 import { logger } from '@/lib/logger'
+import { localStorageService } from '@/lib/localStorage'
 
 interface BookmarkListProps {
   bookmarks: Bookmark[]
@@ -442,6 +443,7 @@ const BookmarkList = memo(({ bookmarks }: BookmarkListProps) => {
   // Save column widths to consolidated localStorage whenever they change
   useEffect(() => {
     try {
+      if (localStorageService.getCorruptedStorage() !== null) return
       const data = localStorage.getItem('x-bookmark-manager-data')
       if (data) {
         const parsed = JSON.parse(data)

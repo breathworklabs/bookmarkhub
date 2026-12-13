@@ -223,22 +223,14 @@ export const validateImportData = (
     }
 
     if (Array.isArray(obj.bookmarks)) {
-      obj.bookmarks.filter((bookmark: unknown, index: number) => {
-        const sanitized = sanitizeBookmark(bookmark)
-        if (!sanitized) {
-          errors.push(`Invalid bookmark at index ${index}`)
-          return true
+      let invalid = 0
+      obj.bookmarks.forEach((bookmark: unknown, index: number) => {
+        if (!sanitizeBookmark(bookmark)) {
+          if (invalid < 5) errors.push(`Invalid bookmark at index ${index}`)
+          invalid++
         }
-        return false
       })
-
-      const invalidBookmarks = obj.bookmarks.filter(
-        (bookmark: unknown) => !sanitizeBookmark(bookmark)
-      )
-
-      if (invalidBookmarks.length > 0) {
-        errors.push(`Found ${invalidBookmarks.length} invalid bookmarks`)
-      }
+      if (invalid) errors.push(`Found ${invalid} invalid bookmarks`)
     }
 
     if (obj.metadata && !isValidMetadata(obj.metadata)) {
@@ -247,6 +239,97 @@ export const validateImportData = (
         errors.push(
           `Invalid metadata format: ${result.error.issues.map((e) => `${String(e.path.join('.'))}:  ${e.message}`).join(', ')}`
         )
+      }
+    }
+
+    if (obj.views !== undefined && !Array.isArray(obj.views)) {
+      errors.push('Views must be an array')
+    } else if (Array.isArray(obj.views)) {
+      const invalidViews = obj.views.filter((view) => {
+        if (!view || typeof view !== 'object' || Array.isArray(view))
+          return true
+        const candidate = view as Record<string, unknown>
+        return (
+          typeof candidate.id !== 'string' ||
+          typeof candidate.name !== 'string' ||
+          typeof candidate.icon !== 'string' ||
+          typeof candidate.color !== 'string' ||
+          !(
+            candidate.parentId === null ||
+            typeof candidate.parentId === 'string'
+          ) ||
+          typeof candidate.sortOrder !== 'number' ||
+          !['manual', 'dynamic'].includes(String(candidate.mode)) ||
+          !Array.isArray(candidate.bookmarkIds) ||
+          candidate.bookmarkIds.some((id) => typeof id !== 'string') ||
+          !(
+            candidate.criteria === null ||
+            (typeof candidate.criteria === 'object' &&
+              !Array.isArray(candidate.criteria))
+          ) ||
+          typeof candidate.pinned !== 'boolean' ||
+          typeof candidate.system !== 'boolean' ||
+          typeof candidate.createdAt !== 'string' ||
+          typeof candidate.updatedAt !== 'string' ||
+          typeof candidate.userId !== 'string'
+        )
+      })
+      if (invalidViews.length > 0) {
+        errors.push(`Found ${invalidViews.length} invalid views`)
+      }
+    }
+
+    if (obj.tagCategories !== undefined) {
+      const categories = obj.tagCategories as Record<string, unknown> | null
+      if (
+        !categories ||
+        typeof categories !== 'object' ||
+        !Array.isArray(categories.categories) ||
+        categories.categories.some((category) => {
+          if (
+            !category ||
+            typeof category !== 'object' ||
+            Array.isArray(category)
+          )
+            return true
+          const item = category as Record<string, unknown>
+          return (
+            typeof item.id !== 'string' ||
+            typeof item.name !== 'string' ||
+            typeof item.color !== 'string'
+          )
+        }) ||
+        !categories.tagCategoryMappings ||
+        typeof categories.tagCategoryMappings !== 'object' ||
+        Array.isArray(categories.tagCategoryMappings) ||
+        Object.values(categories.tagCategoryMappings).some(
+          (value) => typeof value !== 'string'
+        )
+      ) {
+        errors.push(
+          'Tag categories must contain categories and tagCategoryMappings'
+        )
+      }
+    }
+
+    if (obj.settings !== undefined) {
+      const settings = obj.settings as Record<string, unknown> | null
+      if (
+        !settings ||
+        typeof settings !== 'object' ||
+        Array.isArray(settings)
+      ) {
+        errors.push('Settings must be an object')
+      } else if (
+        ['extension', 'display', 'privacy'].some(
+          (key) =>
+            settings[key] !== undefined &&
+            (!settings[key] ||
+              typeof settings[key] !== 'object' ||
+              Array.isArray(settings[key]))
+        )
+      ) {
+        errors.push('Extension, display, and privacy settings must be objects')
       }
     }
   }

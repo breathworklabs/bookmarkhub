@@ -23,6 +23,15 @@ vi.mock('../../src/lib/performance', () => ({
 // Mock localStorageService
 vi.mock('../../src/lib/localStorage', () => ({
   localStorageService: {
+    getCorruptedStorage: vi.fn(() => {
+      try {
+        const raw = global.localStorage?.getItem('x-bookmark-manager-data')
+        if (raw) JSON.parse(raw)
+        return null
+      } catch {
+        return global.localStorage?.getItem('x-bookmark-manager-data') || null
+      }
+    }),
     getHasBeenCleared: vi.fn(() => false),
     getLastImportSource: vi.fn(() => null),
     setLastImportSource: vi.fn(),
@@ -175,19 +184,12 @@ describe('useInitializeApp', () => {
 
     it('should handle malformed localStorage data', () => {
       localStorageData['x-bookmark-manager-data'] = 'invalid json'
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
       const { result } = renderHook(() => useInitializeApp())
 
       expect(result.current.hasExistingBookmarks).toBe(false)
-      expect(consoleSpy).toHaveBeenCalledWith(
-        '[ERROR] Error checking existing bookmarks',
-        expect.objectContaining({
-          error: expect.any(String),
-        })
-      )
-
-      consoleSpy.mockRestore()
+      expect(result.current.hasCorruptedStorage).toBe(true)
+      expect(localStorageData['x-bookmark-manager-data']).toBe('invalid json')
     })
 
     it('should only initialize once', () => {
@@ -227,7 +229,9 @@ describe('useInitializeApp', () => {
 
     it('should show success toast for single bookmark', async () => {
       vi.spyOn(useBookmarkStore.getState(), 'initialize').mockResolvedValue()
-      vi.spyOn(useViewStore.getState(), 'loadViews').mockImplementation(() => {})
+      vi.spyOn(useViewStore.getState(), 'loadViews').mockImplementation(
+        () => {}
+      )
 
       renderHook(() => useInitializeApp())
 
@@ -254,7 +258,9 @@ describe('useInitializeApp', () => {
 
     it('should show success toast for multiple bookmarks', async () => {
       vi.spyOn(useBookmarkStore.getState(), 'initialize').mockResolvedValue()
-      vi.spyOn(useViewStore.getState(), 'loadViews').mockImplementation(() => {})
+      vi.spyOn(useViewStore.getState(), 'loadViews').mockImplementation(
+        () => {}
+      )
 
       renderHook(() => useInitializeApp())
 
@@ -281,7 +287,9 @@ describe('useInitializeApp', () => {
 
     it('should not show toast when showNotification is false', async () => {
       vi.spyOn(useBookmarkStore.getState(), 'initialize').mockResolvedValue()
-      vi.spyOn(useViewStore.getState(), 'loadViews').mockImplementation(() => {})
+      vi.spyOn(useViewStore.getState(), 'loadViews').mockImplementation(
+        () => {}
+      )
 
       renderHook(() => useInitializeApp())
 
@@ -308,7 +316,9 @@ describe('useInitializeApp', () => {
     it('should reload page after successful import', async () => {
       vi.useFakeTimers()
       vi.spyOn(useBookmarkStore.getState(), 'initialize').mockResolvedValue()
-      vi.spyOn(useViewStore.getState(), 'loadViews').mockImplementation(() => {})
+      vi.spyOn(useViewStore.getState(), 'loadViews').mockImplementation(
+        () => {}
+      )
 
       renderHook(() => useInitializeApp())
 

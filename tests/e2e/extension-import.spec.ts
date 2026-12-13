@@ -20,6 +20,8 @@ test.describe('Extension Import', () => {
   }) => {
     // Pre-populate with existing bookmarks
     await context.addInitScript(() => {
+      if (sessionStorage.seeded) return
+      sessionStorage.seeded = "1"
       const sampleData = {
         bookmarks: [
           {
@@ -81,7 +83,7 @@ test.describe('Extension Import', () => {
       window.postMessage(
         {
           type: 'X_BOOKMARKS_UPDATED',
-          source: 'x-bookmark-extension',
+          source: 'x-bookmark-manager-extension',
         },
         '*'
       )
@@ -98,6 +100,8 @@ test.describe('Extension Import', () => {
 
   test('ignores invalid extension messages', async ({ page, context }) => {
     await context.addInitScript(() => {
+      if (sessionStorage.seeded) return
+      sessionStorage.seeded = "1"
       const sampleData = {
         bookmarks: [
           {
@@ -173,7 +177,7 @@ test.describe('Extension Import', () => {
       window.postMessage(
         {
           type: 'WRONG_TYPE',
-          source: 'x-bookmark-extension',
+          source: 'x-bookmark-manager-extension',
         },
         '*'
       )
@@ -190,7 +194,12 @@ test.describe('Extension Import', () => {
     context,
   }) => {
     // Start with empty storage (onboarding screen)
-    await context.addInitScript(() => localStorage.clear())
+    await context.addInitScript(() => {
+      if (sessionStorage.seeded) return
+      sessionStorage.seeded = '1'
+      localStorage.clear()
+      localStorage.setItem('hasSeenSplash','true')
+    })
 
     await page.goto('http://localhost:5173')
 
@@ -209,7 +218,7 @@ test.describe('Extension Import', () => {
             title: 'Imported from Extension',
             url: 'https://example.com/imported',
             description: '',
-            content: '',
+            content: 'Imported from Extension',
             author: 'ExtensionUser',
             domain: 'example.com',
             source_platform: 'twitter',
@@ -240,8 +249,7 @@ test.describe('Extension Import', () => {
         ],
         bookmarkCollections: [],
         settings: {},
-        metadata: {
-          version: '2.0.0',
+        metadata: { version: '2.0.0' }, appState: {
           lastImportSource: 'extension',
         },
         version: '2.0.0',
@@ -260,7 +268,7 @@ test.describe('Extension Import', () => {
       window.postMessage(
         {
           type: 'X_BOOKMARKS_UPDATED',
-          source: 'x-bookmark-extension',
+          source: 'x-bookmark-manager-extension',
         },
         '*'
       )
@@ -281,6 +289,8 @@ test.describe('Extension Import', () => {
   test('handles extension sync from demo screen', async ({ page, context }) => {
     // Start with demo data
     await context.addInitScript(() => {
+      if (sessionStorage.seeded) return
+      sessionStorage.seeded = "1"
       const demoData = {
         bookmarks: [
           {
@@ -289,7 +299,7 @@ test.describe('Extension Import', () => {
             title: 'Demo Bookmark',
             url: 'https://example.com/demo',
             description: '',
-            content: '',
+            content: 'Demo Bookmark',
             author: 'DemoAuthor',
             domain: 'example.com',
             source_platform: 'manual',
@@ -344,7 +354,7 @@ test.describe('Extension Import', () => {
             title: 'Real Bookmark from Extension',
             url: 'https://example.com/real',
             description: '',
-            content: '',
+            content: 'Real Bookmark from Extension',
             author: 'RealUser',
             domain: 'example.com',
             source_platform: 'twitter',
@@ -375,8 +385,7 @@ test.describe('Extension Import', () => {
         ],
         bookmarkCollections: [],
         settings: {},
-        metadata: {
-          version: '2.0.0',
+        metadata: { version: '2.0.0' }, appState: {
           lastImportSource: 'extension',
           isDemo: false,
         },
@@ -393,7 +402,7 @@ test.describe('Extension Import', () => {
       window.postMessage(
         {
           type: 'X_BOOKMARKS_UPDATED',
-          source: 'x-bookmark-extension',
+          source: 'x-bookmark-manager-extension',
         },
         '*'
       )
@@ -417,6 +426,8 @@ test.describe('Extension Import', () => {
     context,
   }) => {
     await context.addInitScript(() => {
+      if (sessionStorage.seeded) return
+      sessionStorage.seeded = "1"
       const sampleData = {
         bookmarks: [
           {
@@ -456,8 +467,7 @@ test.describe('Extension Import', () => {
         ],
         bookmarkCollections: [],
         settings: {},
-        metadata: {
-          version: '2.0.0',
+        metadata: { version: '2.0.0' }, appState: {
           lastImportSource: 'extension',
         },
         version: '2.0.0',
@@ -476,7 +486,7 @@ test.describe('Extension Import', () => {
     // Check lastImportSource
     const metadata = await page.evaluate(() => {
       const data = localStorage.getItem('x-bookmark-manager-data')
-      return data ? JSON.parse(data).metadata : null
+      return data ? JSON.parse(data).appState : null
     })
 
     expect(metadata).toBeTruthy()
@@ -488,6 +498,8 @@ test.describe('Extension Import', () => {
     context,
   }) => {
     await context.addInitScript(() => {
+      if (sessionStorage.seeded) return
+      sessionStorage.seeded = "1"
       const sampleData = {
         bookmarks: [
           {
@@ -547,7 +559,7 @@ test.describe('Extension Import', () => {
         window.postMessage(
           {
             type: 'X_BOOKMARKS_UPDATED',
-            source: 'x-bookmark-extension',
+            source: 'x-bookmark-manager-extension',
           },
           '*'
         )
@@ -568,7 +580,12 @@ test.describe('Extension Import', () => {
     context,
   }) => {
     // Start completely empty
-    await context.addInitScript(() => localStorage.clear())
+    await context.addInitScript(() => {
+      if (sessionStorage.seeded) return
+      sessionStorage.seeded = '1'
+      localStorage.clear()
+      localStorage.setItem('hasSeenSplash','true')
+    })
 
     await page.goto('http://localhost:5173')
 
@@ -587,7 +604,7 @@ test.describe('Extension Import', () => {
             title: 'First Extension Import',
             url: 'https://example.com/first',
             description: '',
-            content: '',
+            content: 'First Extension Import',
             author: 'ExtensionUser',
             domain: 'example.com',
             source_platform: 'twitter',
@@ -618,8 +635,7 @@ test.describe('Extension Import', () => {
         ],
         bookmarkCollections: [],
         settings: {},
-        metadata: {
-          version: '2.0.0',
+        metadata: { version: '2.0.0' }, appState: {
           lastImportSource: 'extension',
         },
         version: '2.0.0',
@@ -638,7 +654,7 @@ test.describe('Extension Import', () => {
       window.postMessage(
         {
           type: 'X_BOOKMARKS_UPDATED',
-          source: 'x-bookmark-extension',
+          source: 'x-bookmark-manager-extension',
         },
         '*'
       )
@@ -661,7 +677,9 @@ test.describe('Extension Import', () => {
     context,
   }) => {
     await context.addInitScript(() => {
-      const sampleData = {
+      if (sessionStorage.seeded) return
+      sessionStorage.seeded = "1"
+      localStorage.setItem('hasSeenSplash','true'); const sampleData = {
         bookmarks: [],
         collections: [
           {
@@ -678,8 +696,7 @@ test.describe('Extension Import', () => {
         ],
         bookmarkCollections: [],
         settings: {},
-        metadata: {
-          version: '2.0.0',
+        metadata: { version: '2.0.0' }, appState: {
           hasBeenCleared: true, // User explicitly cleared data
         },
         version: '2.0.0',
@@ -700,7 +717,7 @@ test.describe('Extension Import', () => {
     // Verify hasBeenCleared flag is set
     const hasBeenCleared = await page.evaluate(() => {
       const data = localStorage.getItem('x-bookmark-manager-data')
-      return data ? JSON.parse(data).metadata?.hasBeenCleared : false
+      return data ? JSON.parse(data).appState?.hasBeenCleared : false
     })
 
     expect(hasBeenCleared).toBe(true)
@@ -718,6 +735,8 @@ test.describe('Extension Import', () => {
     context,
   }) => {
     await context.addInitScript(() => {
+      if (sessionStorage.seeded) return
+      sessionStorage.seeded = "1"
       const sampleData = {
         bookmarks: [],
         collections: [
@@ -749,7 +768,7 @@ test.describe('Extension Import', () => {
 
     await page.goto('http://localhost:5173/?import=twitter&count=2')
 
-    await expect(page.getByTestId('onboarding-screen')).toBeVisible({
+    await expect(page.getByText('Importing from X')).toBeVisible({
       timeout: 10000,
     })
 
@@ -762,7 +781,7 @@ test.describe('Extension Import', () => {
             title: 'First Extension Import',
             url: 'https://example.com/first',
             description: '',
-            content: '',
+            content: 'First Extension Import',
             author: 'ExtensionUser',
             domain: 'example.com',
             source_platform: 'twitter',
@@ -793,8 +812,7 @@ test.describe('Extension Import', () => {
         ],
         bookmarkCollections: [],
         settings: {},
-        metadata: {
-          version: '2.0.0',
+        metadata: { version: '2.0.0' }, appState: {
           lastImportSource: 'extension',
         },
         version: '2.0.0',
@@ -810,7 +828,7 @@ test.describe('Extension Import', () => {
       window.postMessage(
         {
           type: 'X_BOOKMARKS_UPDATED',
-          source: 'x-bookmark-extension',
+          source: 'x-bookmark-manager-extension',
         },
         '*'
       )
