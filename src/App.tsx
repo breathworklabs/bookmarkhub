@@ -1,3 +1,4 @@
+import Diagnostics from "./components/Diagnostics"
 import SystemHealth from './components/SystemHealth'
 import ExtensionImport from './components/ExtensionImport'
 import {
@@ -28,7 +29,6 @@ import ChangelogPage from './pages/ChangelogPage'
 import { useInitializeApp } from './hooks/useInitializeApp'
 import { ModalProvider } from './components/modals/ModalProvider'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import * as Sentry from '@sentry/react'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { useSettingsStore } from './store/settingsStore'
 import { chakraTheme } from './styles/chakraTheme'
@@ -45,8 +45,6 @@ if (import.meta.env.DEV) {
   window.__store = useBookmarkStore
 }
 
-// Wrap Router with Sentry for better error tracking
-const SentryRoutes = Sentry.withSentryRouting(Routes)
 
 function StorageRecoveryGate({ children }: { children: ReactNode }) {
   const [rawStorage] = useState(() => localStorageService.getCorruptedStorage())
@@ -134,7 +132,8 @@ function App() {
           <ErrorBoundary context="App">
             <ModalProvider>
               <StorageRecoveryGate>
-                <SentryRoutes>
+                <Diagnostics />
+                <Routes>
                   <Route path="/" element={<AppContent />} />
                   <Route path="/welcome" element={<SplashPage />} />
                   <Route path="/settings" element={<SettingsPage />} />
@@ -150,7 +149,7 @@ function App() {
                   <Route path="/terms" element={<TermsOfService />} />
                   <Route path="/privacy" element={<PrivacyPolicy />} />
                   <Route path="/cookies" element={<CookiePolicy />} />
-                </SentryRoutes>
+                </Routes>
               </StorageRecoveryGate>
             </ModalProvider>
           </ErrorBoundary>
