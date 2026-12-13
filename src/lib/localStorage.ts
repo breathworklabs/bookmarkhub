@@ -95,13 +95,19 @@ export interface CollectionInsert {
 // Using imported AppSettings and AppMetadata from '@/types/bookmark'
 
 class LocalStorageService {
-  private isAvailable(): boolean {
+  private isAvailable(propagateQuota = false): boolean {
     try {
       const test = '__localStorage_test__'
       localStorage.setItem(test, test)
       localStorage.removeItem(test)
       return true
-    } catch {
+    } catch (error) {
+      if (
+        propagateQuota &&
+        error instanceof Error &&
+        error.name === 'QuotaExceededError'
+      )
+        throw error
       return false
     }
   }
@@ -166,8 +172,11 @@ class LocalStorageService {
   }
 
   // Set the entire consolidated storage
-  private setStorage(data: ConsolidatedStorage): boolean {
-    if (!this.isAvailable()) {
+  private setStorage(
+    data: ConsolidatedStorage,
+    propagateQuota = false
+  ): boolean {
+    if (!this.isAvailable(propagateQuota)) {
       logger.warn('localStorage is not available, cannot save data')
       return false
     }
@@ -182,6 +191,12 @@ class LocalStorageService {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
       return true
     } catch (error) {
+      if (
+        propagateQuota &&
+        error instanceof Error &&
+        error.name === 'QuotaExceededError'
+      )
+        throw error
       logger.error('Failed to save to localStorage:', error)
       return false
     }
@@ -304,9 +319,12 @@ class LocalStorageService {
     }
   }
 
-  private async commitLibrary(storage: ConsolidatedStorage): Promise<boolean> {
+  private async commitLibrary(
+    storage: ConsolidatedStorage,
+    propagateQuota = false
+  ): Promise<boolean> {
     const previous = storage.snapshot
-    if (!supportsDatabase()) return this.setStorage(storage)
+    if (!supportsDatabase()) return this.setStorage(storage, propagateQuota)
     storage.metadata = {
       ...this.getDefaultStorage().metadata,
       ...storage.metadata,
@@ -351,9 +369,19 @@ class LocalStorageService {
         return false
       }
     }
-    if (!this.setStorage({ ...storage, bookmarks: [], snapshot: next })) {
+    try {
+      if (
+        !this.setStorage(
+          { ...storage, bookmarks: [], snapshot: next },
+          propagateQuota
+        )
+      ) {
+        await discardLibrary(next)
+        return false
+      }
+    } catch (error) {
       await discardLibrary(next)
-      return false
+      throw error
     }
     void (
       previous && isLibrary(previous)
@@ -403,7 +431,7 @@ class LocalStorageService {
       totalBookmarks: bookmarks.length,
       lastUpdate: new Date().toISOString(),
     }
-    if (!(await this.commitLibrary(storage)))
+    if (!(await this.commitLibrary(storage, true)))
       throw new Error('Cannot save library. Check available space and retry.')
   }
 

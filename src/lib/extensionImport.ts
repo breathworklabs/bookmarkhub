@@ -1,3 +1,4 @@
+import { reportFailure } from './diagnostics'
 import { recordImport } from './health'
 import { bookmarkSchema } from './dataValidation'
 import { localStorageService } from './localStorage'
@@ -134,7 +135,10 @@ export function requestImport(
   const timeout = () => {
     close()
     if (summary) return done(summary)
-    if (rows.length) recordImport('failed', rows.length)
+    void reportFailure(
+      rows.length ? 'IMPORT_INTERRUPTED' : 'EXTENSION_CONNECTION_FAILED'
+    )
+    recordImport('failed', rows.length)
     failed(
       'No response. Check the extension and retry, or open your library to check earlier imports.',
       rows
@@ -195,7 +199,21 @@ export function requestImport(
       timer = setTimeout(timeout, 2500)
     } catch (error) {
       close()
-      if (rows.length) recordImport('failed', rows.length)
+      // A repeated visit to a completed import is not a failure.
+      if (data?.type !== 'empty') {
+        recordImport('failed', rows.length)
+        void reportFailure(
+          committing
+            ? error instanceof Error && error.name === 'QuotaExceededError'
+              ? 'STORAGE_QUOTA_EXCEEDED'
+              : 'IMPORT_SAVE_FAILED'
+            : data?.type === 'page'
+              ? 'IMPORT_INVALID_RECORD'
+              : data?.type === 'error'
+                ? 'EXTENSION_READ_FAILED'
+                : 'IMPORT_INTERRUPTED'
+        )
+      }
       failed(
         error instanceof Error
           ? error.message

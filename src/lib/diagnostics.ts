@@ -28,8 +28,34 @@ export function choose(enabled: boolean) {
   }
 }
 
+const xFailures = [
+  'X_RATE_LIMIT',
+  'X_AUTH_FAILED',
+  'X_API_CHANGED',
+  'X_SERVER_UNAVAILABLE',
+  'X_NETWORK_ERROR',
+  'X_RESPONSE_ERROR',
+  'X_REPEATED_PAGE',
+] as const
+export function receiveImportFailure(event: MessageEvent) {
+  if (
+    event.source !== window ||
+    event.origin !== location.origin ||
+    event.data?.source !== 'x-bookmark-manager-extension' ||
+    event.data?.type !== 'X_IMPORT_FAILURE'
+  )
+    return
+  const code = xFailures.find((value) => value === event.data.code)
+  if (code) void reportFailure(code)
+}
 const failures = [
-  'extension_import_failed',
+  ...xFailures,
+  'STORAGE_QUOTA_EXCEEDED',
+  'IMPORT_SAVE_FAILED',
+  'IMPORT_INVALID_RECORD',
+  'IMPORT_INTERRUPTED',
+  'EXTENSION_CONNECTION_FAILED',
+  'EXTENSION_READ_FAILED',
   'uncaught_error',
   'unhandled_rejection',
 ] as const

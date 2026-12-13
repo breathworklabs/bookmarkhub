@@ -77,8 +77,17 @@ try {
   const count = Number(process.env.ROWS || 2)
   let failOnce = true
   let transient = !!process.env.RETRY_503
+  const diagnostic = process.env.CHECK_DIAGNOSTICS
+  const reports = []
+  let status = 0
   await browser.route('**/*', async (route) => {
     const { hostname, pathname, searchParams } = new URL(route.request().url())
+    if (diagnostic && hostname.endsWith('.sentry.io')) {
+      const raw = route.request().postData()
+      assert.ok(!raw.includes('SECRET'))
+      reports.push(JSON.parse(raw.split('\n')[2]).message)
+      return route.fulfill({ json: {} })
+    }
     if (hostname === 'bookmarkhub.app') {
       const file =
         pathname.startsWith('/assets/') || pathname === '/manifest.json'
@@ -93,6 +102,7 @@ try {
         body: '<body>X fixture</body>',
       })
     if (!pathname.endsWith('/Bookmarks')) return route.abort()
+    if (status) return route.fulfill({ status, body: 'SECRET' })
     const start = Number(JSON.parse(searchParams.get('variables')).cursor || 0)
     if (transient) {
       transient = false
@@ -139,6 +149,36 @@ try {
     })
   })
   browser.on('page', (p) => p.on('pageerror', (e) => console.error(e.message)))
+  if (diagnostic) {
+    const settings = await browser.newPage()
+    await settings.goto('https://bookmarkhub.app/settings')
+    const allow = settings.getByText('Allow diagnostics', { exact: true })
+    await allow.waitFor()
+    async function simulate(http) {
+      status = http
+      const x = await browser.newPage()
+      await x.goto('https://x.com/i/bookmarks')
+      await x.locator('#bookmarkx-fetch-btn').click()
+      await x.getByText('Try again').waitFor()
+      await x.close()
+      status = 0
+    }
+    await simulate(429)
+    await allow.click()
+    await settings.waitForTimeout(350)
+    for (const http of [401, 429, 200]) await simulate(http)
+    await settings.waitForTimeout(500)
+    assert.deepEqual(reports, [
+      'X_AUTH_FAILED',
+      'X_RATE_LIMIT',
+      'X_API_CHANGED',
+    ])
+    await settings.getByText('Disable diagnostics').click()
+    await simulate(500)
+    assert.equal(reports.length, 3)
+    await allow.click()
+    await settings.close()
+  }
   if (process.env.FAIL_WRITE)
     await browser.addInitScript(() => {
       if (
@@ -179,6 +219,11 @@ try {
         ),
       count
     )
+    if (diagnostic) {
+      await app.waitForTimeout(500)
+      assert.equal(reports.at(-1), 'STORAGE_QUOTA_EXCEEDED')
+      console.log('Verified', reports)
+    }
     await app.getByText('Retry import').click()
   }
   await app
@@ -225,7 +270,13 @@ try {
   const health = app.getByTestId('system-health')
   await health.getByText(/IndexedDB/).waitFor()
   if (process.env.RETRY_503)
-    await health.getByText(/Chrome extension · 1.1.1/).waitFor()
+    await health
+      .getByText(
+        'Chrome extension · ' +
+          JSON.parse(readFileSync(join(extension, 'manifest.json'), 'utf8'))
+            .version
+      )
+      .waitFor()
   await health.getByText('Create backup').click()
   await health.getByText('Backup saved.').waitFor()
   await health.getByText('Restore', { exact: true }).first().waitFor()

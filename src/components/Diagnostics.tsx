@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Box, Button, Text } from '@chakra-ui/react'
 import { useLocation } from 'react-router-dom'
-import { available, choice, choose, reportFailure } from '@/lib/diagnostics'
+import {
+  available,
+  choice,
+  choose,
+  receiveImportFailure,
+  reportFailure,
+} from '@/lib/diagnostics'
 
 export default function Diagnostics({
   settings = false,
@@ -25,6 +31,15 @@ export default function Diagnostics({
       window.removeEventListener('unhandledrejection', rejection)
     }
   }, [settings])
+  useEffect(() => {
+    if (!available || settings || state !== 'on') return
+    window.addEventListener('message', receiveImportFailure)
+    window.postMessage(
+      { source: 'x-bookmark-manager-app', type: 'X_REGISTER_DIAGNOSTICS' },
+      location.origin
+    )
+    return () => window.removeEventListener('message', receiveImportFailure)
+  }, [settings, state])
   if (
     !available ||
     (!settings && (state !== null || pathname !== '/' || search))
@@ -52,9 +67,10 @@ export default function Diagnostics({
         Optional diagnostics · {state === 'on' ? 'On' : 'Off'}
       </Text>
       <Text fontSize="sm" mb="3">
-        Share error codes and the app version with Sentry (USA). Sentry receives your
-        IP address and browser headers. No bookmarks or session recordings.
-        Change this in Settings. <a href="/privacy">Privacy policy</a>
+        Share app and extension error codes and the app version with Sentry
+        (USA). Sentry receives your IP address and browser headers. No bookmarks
+        or session recordings. Change this in Settings.{' '}
+        <a href="/privacy">Privacy policy</a>
       </Text>
       {failed && (
         <Text role="alert">
