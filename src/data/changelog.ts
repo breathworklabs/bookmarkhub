@@ -5,7 +5,21 @@ export interface ChangelogEntry {
   changes: { type: 'feature' | 'improvement' | 'fix'; description: string }[]
 }
 
+export const CHROME_IMPORT_RELEASE: ChangelogEntry = {
+  version: '2026-12-13',
+  title: 'Chrome extension 1.1.0',
+  date: 'December 13, 2026',
+  changes: [
+    { type: 'fix', description: 'Your first X import now opens your library instead of leaving you on the welcome screen.' },
+    { type: 'improvement', description: 'Follow the number of bookmarks saved as you import. When the import finishes, see how many were added, updated or skipped.' },
+    { type: 'feature', description: 'Resume an interrupted download from X. If BookmarkHub can’t save your bookmarks, retry without downloading them again.' },
+    { type: 'fix', description: 'Large libraries can now grow beyond the previous storage limit. You can also import from X after restoring a backup.' },
+    { type: 'fix', description: 'Imports now respect your default tags and your choice to skip, replace or keep duplicate bookmarks.' },
+  ],
+}
+
 export const CHANGELOG: ChangelogEntry[] = [
+  CHROME_IMPORT_RELEASE,
   {
     version: '2026-04-16',
     title: 'Unified Views System',

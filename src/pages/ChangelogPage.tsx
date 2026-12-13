@@ -1,8 +1,10 @@
 import { Box, VStack, HStack, Text, Heading, Badge } from '@chakra-ui/react'
 import { LuArrowLeft } from 'react-icons/lu'
 import { useNavigate } from 'react-router-dom'
+import { CHROME_IMPORT_RELEASE } from '@/data/changelog'
 
 interface Release {
+  title?: string
   version: string
   date: string
   tag: 'major' | 'minor' | 'patch'
@@ -10,6 +12,16 @@ interface Release {
 }
 
 const releases: Release[] = [
+  {
+    version: CHROME_IMPORT_RELEASE.version,
+    title: CHROME_IMPORT_RELEASE.title,
+    date: CHROME_IMPORT_RELEASE.date,
+    tag: 'minor',
+    changes: CHROME_IMPORT_RELEASE.changes.map(({ type, description }) => ({
+      type: type === 'feature' ? 'feat' : type,
+      text: description,
+    })),
+  },
   {
     version: '1.3.0',
     date: 'April 2026',
@@ -110,13 +122,13 @@ export default function ChangelogPage() {
         <VStack align="stretch" gap={10}>
           {releases.map((release) => (
             <Box key={release.version}>
-              <HStack gap={3} mb={5} align="center">
+              <HStack gap={3} mb={5} align="center" flexWrap="wrap">
                 <Text
                   fontSize="xl"
                   fontWeight="700"
                   color="var(--color-text-primary)"
                 >
-                  v{release.version}
+                  {release.title ?? `v${release.version}`}
                 </Text>
                 <Badge
                   px={2}
