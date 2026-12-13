@@ -2,6 +2,14 @@ name = "bookmarkhub-share-api"
 main = "src/index.ts"
 compatibility_date = "2024-11-01"
 
+[[durable_objects.bindings]]
+name = "SHARE_ACCESS_COUNTERS"
+class_name = "ShareAccessCounter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ShareAccessCounter"]
+
 # KV Namespace for storing shared collections
 [[kv_namespaces]]
 binding = "SHARES"
@@ -18,3 +26,7 @@ vars = { CORS_ORIGIN = "http://localhost:5173" }
 [[env.dev.kv_namespaces]]
 binding = "SHARES"
 id = "4d0dae07e32e4ad58b483340088812da"
+
+[[env.dev.durable_objects.bindings]]
+name = "SHARE_ACCESS_COUNTERS"
+class_name = "ShareAccessCounter"
