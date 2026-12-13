@@ -17,12 +17,14 @@ Object.defineProperty(window, 'localStorage', {
 })
 
 // Mock IntersectionObserver globally
-const IntersectionObserverMock = vi.fn(() => ({
-  disconnect: vi.fn(),
-  observe: vi.fn(),
-  unobserve: vi.fn(),
-  takeRecords: vi.fn(() => []),
-}))
+const IntersectionObserverMock = vi.fn(function () {
+  return {
+    disconnect: vi.fn(),
+    observe: vi.fn(),
+    unobserve: vi.fn(),
+    takeRecords: vi.fn(() => []),
+  }
+})
 
 Object.defineProperty(window, 'IntersectionObserver', {
   value: IntersectionObserverMock,

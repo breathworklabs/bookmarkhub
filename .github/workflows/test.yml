@@ -43,3 +43,17 @@ jobs:
           name: build-dist
           path: dist/
           retention-days: 7
+
+  browser-storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/test-library.mjs
+      - run: npx playwright test tests/e2e/extension-import.spec.ts --project=chromium --workers=2 --fully-parallel

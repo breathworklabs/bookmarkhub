@@ -1,3 +1,4 @@
+import {readImportFile} from '@/lib/importFile'
 import {
   Box,
   HStack,
@@ -216,8 +217,7 @@ const SearchHeader = memo<SearchHeaderProps>(({ onMenuClick }) => {
             }
           } else if (isJson) {
             // Handle JSON import (X bookmarks or regular export)
-            const text = await file.text()
-            const data = JSON.parse(text)
+            const data = await readImportFile(file)
 
             // Check if this looks like X bookmark data (array with tweet-like structure)
             const isXBookmarkData =
@@ -239,7 +239,7 @@ const SearchHeader = memo<SearchHeaderProps>(({ onMenuClick }) => {
             if (isXBookmarkData) {
               await importXBookmarks(data) // Import all bookmarks
               importedCount = data.length
-            } else if (hasXBookmarksInObject) {
+            } else if (hasXBookmarksInObject && Array.isArray(data.bookmarks)) {
               await importXBookmarks(data.bookmarks) // Import bookmarks array
               importedCount = data.bookmarks.length
             } else if (data.bookmarks && Array.isArray(data.bookmarks)) {
@@ -253,7 +253,7 @@ const SearchHeader = memo<SearchHeaderProps>(({ onMenuClick }) => {
               const importBookmarks =
                 useBookmarkStore.getState().importBookmarks
               await importBookmarks(file)
-              importedCount = data.bookmarks?.length || 0
+              importedCount = 0
             }
 
             // Show success message

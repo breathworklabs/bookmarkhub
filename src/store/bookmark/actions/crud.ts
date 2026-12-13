@@ -40,7 +40,7 @@ export const createCrudActions = (set: StoreSet, get: StoreGet) => ({
       } else {
         const hasBeenCleared = localStorageService.getHasBeenCleared()
 
-        if (hasBeenCleared) {
+        if (hasBeenCleared || localStorageService.hasRecordLibrary?.()) {
           set(
             {
               bookmarks: [],

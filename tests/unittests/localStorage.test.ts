@@ -153,13 +153,13 @@ describe('LocalStorageService', () => {
       )
       expect(mockStorage['x-bookmark-manager-bookmarks']).toBeDefined()
 
-      await expect(service.createBookmark(sampleBookmark)).resolves.toMatchObject(
-        { title: sampleBookmark.title }
-      )
+      await expect(
+        service.createBookmark(sampleBookmark)
+      ).resolves.toMatchObject({ title: sampleBookmark.title })
       await expect(service.getBookmarks()).resolves.toHaveLength(2)
-      expect(JSON.parse(mockStorage['x-bookmark-manager-data']).bookmarks).toEqual(
-        expect.arrayContaining([legacyBookmark])
-      )
+      expect(
+        JSON.parse(mockStorage['x-bookmark-manager-data']).bookmarks
+      ).toEqual(expect.arrayContaining([legacyBookmark]))
     })
 
     it('clears an unverified destination and retries from the legacy copy', async () => {
@@ -180,13 +180,13 @@ describe('LocalStorageService', () => {
       expect(mockStorage['x-bookmark-manager-data']).toBeUndefined()
       expect(mockStorage['x-bookmark-manager-bookmarks']).toBeDefined()
 
-      await expect(service.createBookmark(sampleBookmark)).resolves.toMatchObject(
-        { title: sampleBookmark.title }
-      )
+      await expect(
+        service.createBookmark(sampleBookmark)
+      ).resolves.toMatchObject({ title: sampleBookmark.title })
       await expect(service.getBookmarks()).resolves.toHaveLength(2)
-      expect(JSON.parse(mockStorage['x-bookmark-manager-data']).bookmarks).toEqual(
-        expect.arrayContaining([legacyBookmark])
-      )
+      expect(
+        JSON.parse(mockStorage['x-bookmark-manager-data']).bookmarks
+      ).toEqual(expect.arrayContaining([legacyBookmark]))
     })
 
     it('removes legacy keys only after the consolidated data is persisted', async () => {
@@ -214,7 +214,8 @@ describe('LocalStorageService', () => {
         expect.any(String)
       )
       expect(
-        JSON.parse(mockStorage['x-bookmark-manager-data']).metadata.totalBookmarks
+        JSON.parse(mockStorage['x-bookmark-manager-data']).metadata
+          .totalBookmarks
       ).toBe(1)
       expect(
         localStorageMock.setItem.mock.calls.filter(
@@ -733,9 +734,7 @@ describe('LocalStorageService', () => {
         mockStorage[key] = value
       })
 
-      await expect(
-        service.importData({ bookmarks: [] })
-      ).rejects.toThrow(
+      await expect(service.importData({ bookmarks: [] })).rejects.toThrow(
         'Failed to import data: Failed to save bookmarks, metadata, or settings'
       )
     })
@@ -747,8 +746,12 @@ describe('LocalStorageService', () => {
         throw new Error('localStorage not available')
       })
 
-      await expect(service.getBookmarks()).rejects.toThrow('localStorage not available')
-      await expect(service.createBookmark(sampleBookmark)).rejects.toThrow('localStorage not available')
+      await expect(service.getBookmarks()).rejects.toThrow(
+        'localStorage not available'
+      )
+      await expect(service.createBookmark(sampleBookmark)).rejects.toThrow(
+        'localStorage not available'
+      )
     })
 
     it('should handle JSON parse errors', async () => {
@@ -823,16 +826,33 @@ describe('LocalStorageService', () => {
   })
 })
 
-it('round trips the demo through JSON, validation and restore',async()=>{
-  const {mockBookmarks}=await import('../../src/data/mockBookmarks')
-  const {validateImportData}=await import('../../src/lib/dataValidation')
-  mockStorage={}
-  const db=new LocalStorageService()
+it('round trips the demo through JSON, validation and restore', async () => {
+  const { mockBookmarks } = await import('../../src/data/mockBookmarks')
+  const { validateImportData } = await import('../../src/lib/dataValidation')
+  mockStorage = {}
+  const db = new LocalStorageService()
   for (const row of mockBookmarks) await db.createBookmark(row)
-  const backup=JSON.parse(JSON.stringify(await db.exportData()))
+  const backup = JSON.parse(JSON.stringify(await db.exportData()))
   expect(backup.bookmarks).toHaveLength(mockBookmarks.length)
   expect(validateImportData(backup).errors).toEqual([])
   await db.clearAllData()
   await db.importData(backup)
   expect(await db.getBookmarks()).toEqual(backup.bookmarks)
+})
+
+it('retains both independent edits and serializes read-modify-write operations', async () => {
+  const { mockBookmarks } = await import('../../src/data/mockBookmarks')
+  mockStorage = {}
+  const db = new LocalStorageService()
+  await db.importData({ bookmarks: mockBookmarks.slice(0, 2) })
+  await Promise.all([
+    db.updateBookmark(1, { title: 'first edit' }),
+    db.updateBookmark(2, { title: 'second edit' }),
+  ])
+  const rows = (await db.getBookmarks()).sort((a, b) => a.id - b.id)
+  expect(rows.map((row) => row.title)).toEqual(['first edit', 'second edit'])
+  await Promise.all([db.toggleBookmarkStar(1), db.toggleBookmarkStar(1)])
+  expect(
+    (await db.getBookmarks()).find((row) => row.id === 1)?.is_starred
+  ).toBe(rows[0].is_starred)
 })

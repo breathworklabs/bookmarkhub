@@ -1,3 +1,4 @@
+import {readImportFile} from '@/lib/importFile'
 import { Box, Flex, VStack, Text, Button, HStack, Link } from '@chakra-ui/react'
 import {
   LuImport,
@@ -19,8 +20,7 @@ const OnboardingScreen = () => {
 
   const handleFileChosen = async (file: File) => {
     try {
-      const text = await file.text()
-      const data = JSON.parse(text)
+      const data = await readImportFile(file)
 
       logger.debug('Import file parsed', {
         context: {

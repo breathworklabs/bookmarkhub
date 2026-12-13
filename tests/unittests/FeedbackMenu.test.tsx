@@ -1,3 +1,4 @@
+import {APP_VERSION} from '../../src/constants/app'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react'
@@ -332,7 +333,7 @@ describe('FeedbackMenu', () => {
       const href = window.location.href
       const body = decodeURIComponent(href.split('body=')[1])
 
-      expect(body).toContain('1.0.0')
+      expect(body).toContain(APP_VERSION)
     })
 
     it('should collect current URL', () => {

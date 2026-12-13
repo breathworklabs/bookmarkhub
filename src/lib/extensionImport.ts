@@ -1,3 +1,4 @@
+import { recordImport } from './health'
 import { bookmarkSchema } from './dataValidation'
 import { localStorageService } from './localStorage'
 import type { Bookmark } from '@/types/bookmark'
@@ -72,27 +73,16 @@ export function mergeExtensionRows(
 
 export async function commitExtensionRows(id: string, incoming: Bookmark[]) {
   return navigator.locks.request('bookmarkhub-import', async () => {
-    const key = 'x-bookmark-manager-data'
-    const current = await localStorageService.getBookmarks()
-    const data = JSON.parse(localStorage.getItem(key) ?? '{}')
-    if (data.lastExtensionBatch === id)
-      return 'Already saved. Opening your library.'
     const options = useSettingsStore.getState()
-    const existing = options.isDemoMode
-      ? current.filter((row) => row.user_id !== 'demo-user')
-      : current
-    const { rows, added, replaced, skipped } = mergeExtensionRows(
-      existing,
-      incoming,
-      options.extension
-    )
-    await localStorageService.saveExtensionBatch(id, rows)
-    const verified = await localStorageService.getBookmarks()
-    if (
-      verified.length !== rows.length ||
-      JSON.parse(localStorage.getItem(key) ?? '{}').lastExtensionBatch !== id
-    )
-      throw new Error('Could not verify the saved library.')
+    const merged = await localStorageService.mergeBatch(id, (current) => {
+      const existing = options.isDemoMode
+        ? current.filter((row) => row.user_id !== 'demo-user')
+        : current
+      const result = mergeExtensionRows(existing, incoming, options.extension)
+      return { rows: result.rows, result }
+    })
+    if (!merged) return 'Already saved. Opening your library.'
+    const { rows, added, replaced, skipped } = merged
     if (options.isDemoMode) options.setDemoMode(false)
     const target = options.extension.defaultCollection
     if (target && added) {
@@ -143,12 +133,12 @@ export function requestImport(
   }
   const timeout = () => {
     close()
-    if (summary) done(summary)
-    else
-      failed(
-        'No response. Check the extension and retry, or open your library to check earlier imports.',
-        rows
-      )
+    if (summary) return done(summary)
+    if (rows.length) recordImport('failed', rows.length)
+    failed(
+      'No response. Check the extension and retry, or open your library to check earlier imports.',
+      rows
+    )
   }
   let timer = setTimeout(timeout, 15000)
   port1.onmessage = async ({ data }) => {
@@ -197,6 +187,7 @@ export function requestImport(
       committing = true
       progress('Saving ' + rows.length + ' bookmarks…')
       summary = await commitExtensionRows(data.id, rows)
+      recordImport('saved', rows.length)
       if (data.unavailable)
         summary += ' · ' + data.unavailable + ' unavailable on X'
       if (stopped) return
@@ -204,6 +195,7 @@ export function requestImport(
       timer = setTimeout(timeout, 2500)
     } catch (error) {
       close()
+      if (rows.length) recordImport('failed', rows.length)
       failed(
         error instanceof Error
           ? error.message

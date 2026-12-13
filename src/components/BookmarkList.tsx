@@ -432,7 +432,28 @@ const getInitialColumnWidths = (): ColumnWidths => {
   }
 }
 
+const ROW_HEIGHT=80
+function useListWindow(count:number){
+  const root=useRef<HTMLDivElement>(null)
+  const [range,setRange]=useState({start:0,end:60})
+  useEffect(()=>{
+    const viewport=root.current?.parentElement
+    if(!viewport||count<=100)return
+    const update=()=>{
+      const start=Math.max(0,Math.floor(viewport.scrollTop/ROW_HEIGHT)-8)
+      const end=start+Math.ceil(viewport.clientHeight/ROW_HEIGHT)+18
+      setRange(old=>old.start===start&&old.end===end?old:{start,end})
+    }
+    update()
+    viewport.addEventListener('scroll',update,{passive:true})
+    window.addEventListener('resize',update)
+    return ()=>{viewport.removeEventListener('scroll',update);window.removeEventListener('resize',update)}
+  },[count])
+  return {root,start:count>100?Math.min(range.start,Math.max(0,count-20)):0,end:count>100?Math.min(range.end,count):count}
+}
+
 const BookmarkList = memo(({ bookmarks }: BookmarkListProps) => {
+  const {root,start,end}=useListWindow(bookmarks.length)
   const [columnWidths, setColumnWidths] = useState<ColumnWidths>(
     getInitialColumnWidths
   )
@@ -495,7 +516,7 @@ const BookmarkList = memo(({ bookmarks }: BookmarkListProps) => {
   }, [resizing, handleResizeMove, handleResizeEnd])
 
   return (
-    <Box>
+    <Box ref={root}>
       {/* Table Header */}
       <Box
         bg="var(--color-bg-primary)"
@@ -689,13 +710,14 @@ const BookmarkList = memo(({ bookmarks }: BookmarkListProps) => {
       </Box>
 
       {/* Table Body */}
-      <VStack gap={0} align="stretch">
-        {bookmarks.map((bookmark) => (
+      <VStack gap={0} align="stretch" pt={start*ROW_HEIGHT+'px'} pb={(bookmarks.length-end)*ROW_HEIGHT+'px'}>
+        {bookmarks.slice(start,end).map((bookmark) => (
+          <Box key={bookmark.id} h={bookmarks.length>100?ROW_HEIGHT+'px':undefined}>
           <BookmarkListItem
-            key={bookmark.id}
             bookmark={bookmark}
             columnWidths={columnWidths}
           />
+          </Box>
         ))}
       </VStack>
 

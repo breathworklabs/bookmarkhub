@@ -23,7 +23,7 @@ export const APP_URL = 'https://bookmarkhub.breathworklabs.com'
 // Chrome Extension URL
 export const CHROME_EXTENSION_URL = 'https://chromewebstore.google.com/detail/bookmarkhub-twitter-bookm/dcaiaejmmijbpojelegojkihaegchnak'
 
-export const APP_VERSION = '1.0.0'
+export const APP_VERSION = '1.4.0'
 
 export const APP_COPYRIGHT_YEAR = new Date().getFullYear()
 export const APP_COPYRIGHT = `© ${APP_COPYRIGHT_YEAR} ${APP_NAME}. All rights reserved.`

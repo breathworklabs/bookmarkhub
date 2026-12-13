@@ -1,5 +1,5 @@
 export interface ChangelogEntry {
-  version: string // "YYYY-MM-DD" — used as comparison key
+  version: string // "YYYY-MM-DD[.NN]" — used as comparison key
   title: string
   date: string // human-readable
   changes: { type: 'feature' | 'improvement' | 'fix'; description: string }[]
@@ -18,7 +18,20 @@ export const CHROME_IMPORT_RELEASE: ChangelogEntry = {
   ],
 }
 
+export const STABILITY_RELEASE: ChangelogEntry = {
+  version: '2026-12-13.01',
+  title: 'BookmarkHub 1.4.0 · Library recovery',
+  date: 'December 13, 2026',
+  changes: [
+    { type: 'fix', description: 'Edits to different bookmarks now save in order, even when you work in two tabs.' },
+    { type: 'feature', description: 'Open Settings → Data Management → System Health to check storage, see recent imports and restore a local backup.' },
+    { type: 'feature', description: 'BookmarkHub keeps up to three recovery copies in this browser. Download a copy before clearing site data or switching devices.' },
+    { type: 'improvement', description: 'Large libraries now save individual edits without rewriting every bookmark. List view only renders rows near the screen.' },
+  ],
+}
+
 export const CHANGELOG: ChangelogEntry[] = [
+  STABILITY_RELEASE,
   CHROME_IMPORT_RELEASE,
   {
     version: '2026-04-16',
