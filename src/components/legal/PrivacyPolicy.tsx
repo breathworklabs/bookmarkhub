@@ -424,7 +424,7 @@ const PrivacyPolicy = () => {
                       lineHeight: '1.6',
                     }}
                   >
-                    If you opt in, BookmarkHub sends predefined app and extension error codes, app version, event time and a random event ID to Sentry (USA). Network requests expose your IP address and browser headers to Sentry. We exclude bookmark content, page URLs, raw errors and session recordings. To stop future reports, disable diagnostics in Settings under Data Management. Your choice is stored in this browser. We do not use:
+                    If you opt in, BookmarkHub sends predefined app and extension error codes, app version, event time and a random event ID to Sentry (USA). Your browser sends only a predefined error code in the report to BookmarkHub. Our hosting provider receives your network connection as it does for other page requests. Our server creates a new report for Sentry without forwarding your IP address, browser headers or cookies. We exclude bookmark content, page URLs, raw errors and session recordings. To stop future reports, disable diagnostics in Settings under Data Management. Your choice is stored in this browser. We do not use:
                   </Text>
                   <VStack alignItems="stretch" gap={2} pl={4}>
                     <Text

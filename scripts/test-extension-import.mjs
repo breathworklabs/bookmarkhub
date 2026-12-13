@@ -82,10 +82,14 @@ try {
   let status = 0
   await browser.route('**/*', async (route) => {
     const { hostname, pathname, searchParams } = new URL(route.request().url())
-    if (diagnostic && hostname.endsWith('.sentry.io')) {
+    if (
+      diagnostic &&
+      hostname === 'bookmarkhub.app' &&
+      pathname === '/api/diagnostics'
+    ) {
       const raw = route.request().postData()
       assert.ok(!raw.includes('SECRET'))
-      reports.push(JSON.parse(raw.split('\n')[2]).message)
+      reports.push(JSON.parse(raw).code)
       return route.fulfill({ json: {} })
     }
     if (hostname === 'bookmarkhub.app') {

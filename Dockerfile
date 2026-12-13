@@ -17,7 +17,7 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 
 # Build the application
-ARG VITE_OPT_IN_SENTRY_DSN
+ARG VITE_DIAGNOSTICS_ENABLED
 RUN npm run build
 
 # Production stage
@@ -38,6 +38,7 @@ RUN npm ci --no-audit --no-fund --omit=dev && \
 # Copy built application from builder
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server.js ./server.js
+COPY --from=builder /app/diagnostics-server.js ./diagnostics-server.js
 
 # Expose port
 EXPOSE 3000
