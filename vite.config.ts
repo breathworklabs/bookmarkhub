@@ -10,7 +10,7 @@ const certsExist = fs.existsSync(
 )
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -18,7 +18,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
-    Sitemap({
+    command === 'build' && Sitemap({
       hostname: 'https://bookmarkhub.app',
       dynamicRoutes: [
         '/welcome',
@@ -79,4 +79,4 @@ export default defineConfig({
     // Increase chunk size warning limit since we're splitting
     chunkSizeWarningLimit: 600,
   },
-})
+}))
