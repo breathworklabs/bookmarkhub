@@ -40,7 +40,7 @@ export default function Diagnostics({
       aria-label="Optional diagnostics"
       position={settings ? 'static' : 'fixed'}
       bottom="16px"
-      left="16px"
+      right="16px"
       maxWidth={settings ? '100%' : 'min(390px, 90vw)'}
       p="4"
       bg="var(--color-bg-primary)"
