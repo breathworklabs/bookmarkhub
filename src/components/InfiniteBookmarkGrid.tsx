@@ -97,18 +97,11 @@ const InfiniteBookmarkGrid = memo(() => {
       {/* Bookmarks Display - Grid or List */}
       {viewMode === 'grid' ? (
         <SimpleGrid
-          columns={{ base: 1, md: 2, lg: 3 }}
+          templateColumns="repeat(auto-fill, minmax(min(100%, 300px), 1fr))"
+          alignItems="stretch"
           gap={{ base: 3, md: 4 }}
           w="full"
           mb={4}
-          css={{
-            '@media (min-width: 1536px)': {
-              gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-            },
-            '@media (min-width: 1920px)': {
-              gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-            },
-          }}
         >
           <For each={bookmarks}>
             {(bookmark) => (

@@ -75,9 +75,9 @@ const BookmarkMedia = memo(
     // If no specific media content but hasMedia is true, show fallback
     if (!mediaContent && 'hasMedia' in bookmark && (bookmark as Record<string, unknown>).hasMedia) {
       return (
-        <Box mb={3}>
+        <Box>
           <Box
-            h="200px"
+            aspectRatio={2}
             style={{
               background: 'var(--color-bg-primary)',
               color: 'var(--color-text-tertiary)',
@@ -85,7 +85,7 @@ const BookmarkMedia = memo(
             display="flex"
             alignItems="center"
             justifyContent="center"
-            borderRadius="lg"
+            borderRadius="10px"
             border="1px solid var(--color-border)"
             data-testid="media-placeholder"
           >
@@ -102,10 +102,11 @@ const BookmarkMedia = memo(
     // Video indicator
     if (hasVideo) {
       return (
-        <Box mb={3}>
+        <Box>
           <Box
+            aspectRatio={2}
             position="relative"
-            borderRadius="lg"
+            borderRadius="10px"
             overflow="hidden"
             border="1px solid var(--color-border)"
             cursor="pointer"
@@ -122,12 +123,12 @@ const BookmarkMedia = memo(
                 src={images[0]}
                 alt="Video thumbnail"
                 w="100%"
-                h="200px"
+                h="100%"
                 objectFit="cover"
               />
             ) : (
               <Box
-                h="200px"
+                h="100%"
                 style={{
                   background: 'var(--color-bg-primary)',
                   color: 'var(--color-text-tertiary)',
@@ -172,9 +173,10 @@ const BookmarkMedia = memo(
     // Images
     if (images.length > 0) {
       return (
-        <Box mb={3}>
+        <Box>
           <Box
-            borderRadius="lg"
+            aspectRatio={2}
+            borderRadius="10px"
             overflow="hidden"
             border="1px solid var(--color-border)"
           >
@@ -183,7 +185,7 @@ const BookmarkMedia = memo(
                 src={images[0]}
                 alt="Tweet image"
                 w="100%"
-                h="200px"
+                h="100%"
                 objectFit="cover"
                 cursor={isInBulkMode ? 'default' : 'pointer'}
                 _hover={isInBulkMode ? {} : { filter: 'brightness(1.1)' }}
@@ -197,15 +199,22 @@ const BookmarkMedia = memo(
                 }}
               />
             ) : (
-              <SimpleGrid columns={images.length === 2 ? 2 : 2} gap={1}>
+              <SimpleGrid columns={2} h="100%" autoRows="1fr" gap={1}>
                 <For each={images.slice(0, 4)}>
                   {(imageUrl, index) => (
-                    <Box key={`img-${index}`} position="relative">
+                    <Box
+                      key={`img-${index}`}
+                      position="relative"
+                      minH={0}
+                      gridRow={
+                        images.length === 3 && index === 0 ? 'span 2' : undefined
+                      }
+                    >
                       <LazyImage
                         src={String(imageUrl)}
                         alt={`Tweet image ${index + 1}`}
                         w="100%"
-                        h={images.length === 2 ? '150px' : '100px'}
+                        h="100%"
                         objectFit="cover"
                         cursor={isInBulkMode ? 'default' : 'pointer'}
                         _hover={

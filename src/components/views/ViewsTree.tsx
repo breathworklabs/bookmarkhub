@@ -115,7 +115,7 @@ const ViewsTree = memo(() => {
           allViews={views}
           bookmarks={bookmarks}
           depth={0}
-          activeViewId={activeViewId}
+          activeViewId={location.pathname === '/' ? activeViewId : ''}
           expandedViews={expandedViews}
           onToggleExpand={toggleViewExpansion}
           onViewClick={handleViewClick}

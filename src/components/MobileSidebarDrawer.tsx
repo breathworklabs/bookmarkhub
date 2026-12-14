@@ -97,6 +97,7 @@ export const MobileSidebarDrawer = memo<MobileSidebarDrawerProps>(
         {/* Drawer */}
         <Box
           ref={drawerRef}
+          inert={!isOpen}
           position="fixed"
           top={0}
           left={0}
@@ -116,10 +117,6 @@ export const MobileSidebarDrawer = memo<MobileSidebarDrawerProps>(
               ? `translateX(${dragOffset}px)`
               : 'translateX(-100%)',
             transition: isDragging ? 'none' : 'transform 0.3s ease-in-out',
-            '& > div': {
-              width: '100% !important',
-              padding: '20px',
-            },
           }}
         >
           <UnifiedSidebar onItemClick={onClose} />

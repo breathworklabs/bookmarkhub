@@ -163,8 +163,8 @@ describe('BookmarkCard Compatibility', () => {
     )
 
     // Check star is filled (starred state)
-    let starIcon = document.querySelector('[fill="currentColor"]')
-    expect(starIcon).toBeInTheDocument()
+    const starIcon = () => screen.getByLabelText('Star bookmark').querySelector('svg')
+    expect(starIcon()).toHaveAttribute('fill', 'currentColor')
 
     // Test database format not starred
     rerender(
@@ -176,8 +176,7 @@ describe('BookmarkCard Compatibility', () => {
     )
 
     // Check star is not filled (not starred state)
-    starIcon = document.querySelector('[fill="none"]')
-    expect(starIcon).toBeInTheDocument()
+    expect(starIcon()).toHaveAttribute('fill', 'none')
   })
 
   it('should handle media presence correctly for both formats', () => {

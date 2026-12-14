@@ -21,12 +21,10 @@ const BookmarkActions = memo(
     const addActivityLog = useBookmarkStore((state) => state.addActivityLog)
     const [isCopied, setIsCopied] = useState(false)
 
-    const isStarred = () => {
-      return bookmark.is_starred || false
-    }
+    const isStarred = bookmark.is_starred ?? ('isStarred' in bookmark && bookmark.isStarred === true)
 
     const starButtonStyles = useIconButtonStyles(
-      isStarred(),
+      isStarred,
       useColor('accent.gold')
     )
     const shareButtonStyles = useIconButtonStyles(
@@ -121,11 +119,28 @@ const BookmarkActions = memo(
     }, [bookmark.url])
 
     return (
-      <HStack gap={1} justify="space-between" w="100%" mt={3}>
+      <HStack
+        gap={1}
+        ml="auto"
+        flexShrink={0}
+        css={{
+          '& button:enabled:not([data-highlighted])': {
+            opacity: 'var(--footer-opacity, 0.45)',
+            '&:not(:hover, :focus-visible, :active)': { borderColor: 'transparent' },
+            transition: 'opacity 150ms ease, transform 150ms ease',
+            '&:hover, &:focus-visible, &:active': { opacity: 1 },
+          },
+          '& button:focus-visible': {
+            outline: '2px solid var(--color-link) !important',
+            outlineOffset: '2px',
+          },
+        }}
+      >
         <HStack gap={1}>
           <IconButton
+            data-highlighted={isStarred || undefined}
             aria-label="Star bookmark"
-            title={isStarred() ? 'Unstar bookmark' : 'Star bookmark'}
+            title={isStarred ? 'Unstar bookmark' : 'Star bookmark'}
             disabled={isInBulkMode}
             opacity={isInBulkMode ? 0.5 : 1}
             cursor={isInBulkMode ? 'default' : 'pointer'}
@@ -157,9 +172,10 @@ const BookmarkActions = memo(
               handleToggleStar()
             }}
           >
-            <LuStar fill={isStarred() ? 'currentColor' : 'none'} />
+            <LuStar fill={isStarred ? 'currentColor' : 'none'} />
           </IconButton>
           <IconButton
+            data-highlighted={bookmark.is_archived || undefined}
             aria-label={bookmark.is_archived ? 'Unarchive bookmark' : 'Archive bookmark'}
             title={bookmark.is_archived ? 'Unarchive bookmark' : 'Archive bookmark'}
             disabled={isInBulkMode}
@@ -208,6 +224,7 @@ const BookmarkActions = memo(
             <LuArchive />
           </IconButton>
           <IconButton
+            data-highlighted={isCopied || undefined}
             aria-label="Share bookmark"
             title={isCopied ? 'Copied!' : 'Copy URL to clipboard'}
             bg={isCopied ? 'rgba(34, 197, 94, 0.1)' : 'transparent'}

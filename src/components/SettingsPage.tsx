@@ -18,6 +18,7 @@ import {
   SelectValueText,
 } from '@chakra-ui/react/select'
 import {
+  LuMenu,
   LuTrash2,
   LuArrowLeft,
   LuRefreshCw,
@@ -40,6 +41,8 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useBookmarkStore } from '@/store/bookmarkStore'
 import { useSettingsStore, type ExtensionSettings, type DisplaySettings } from '@/store/settingsStore'
 import { useViewStore } from '@/store/viewStore'
+import { useIsMobile, useIsTablet } from '@/hooks/useMobile'
+import { MobileSidebarDrawer } from './MobileSidebarDrawer'
 import UnifiedSidebar from './UnifiedSidebar'
 import { logger } from '@/lib/logger'
 
@@ -47,6 +50,10 @@ const MotionBox = motion.create(Box)
 
 const SettingsPage = () => {
   const navigate = useNavigate()
+  const isMobile = useIsMobile()
+  const isTablet = useIsTablet()
+  const showDrawer = isMobile || isTablet
+  const [drawerOpen, setDrawerOpen] = useState(false)
   const clearAllData = useBookmarkStore((state) => state.clearAllData)
   const exportBookmarks = useBookmarkStore((state) => state.exportBookmarks)
 
@@ -193,7 +200,14 @@ const SettingsPage = () => {
     <DndProvider backend={HTML5Backend}>
       <Flex h="100vh" w="100vw">
         {/* Sidebar */}
-        <UnifiedSidebar />
+        {showDrawer ? (
+          <MobileSidebarDrawer
+            isOpen={drawerOpen}
+            onClose={() => setDrawerOpen(false)}
+          />
+        ) : (
+          <UnifiedSidebar />
+        )}
 
         {/* Main Content */}
         <Flex
@@ -201,11 +215,24 @@ const SettingsPage = () => {
           direction="column"
           w="100%"
           overflowY="auto"
-          p={8}
+          minW={0}
+          p={{ base: 4, md: 8 }}
           style={{ background: 'var(--color-bg-primary)' }}
         >
           <Box maxW="800px" mx="auto" w="100%">
-            {/* Back Button */}
+            {showDrawer && (
+              <Button
+                aria-label="Open menu"
+                onClick={() => setDrawerOpen(true)}
+                style={{ color: 'var(--color-text-primary)' }}
+                variant="ghost"
+                size="sm"
+                mb={6}
+                mr={2}
+              >
+                <LuMenu />
+              </Button>
+            )}
             <Button
               onClick={() => navigate('/', { replace: true })}
               variant="ghost"
@@ -229,13 +256,13 @@ const SettingsPage = () => {
             <Box
               style={{ background: 'var(--color-bg-tertiary)' }}
               borderRadius="12px"
-              border="1px solid var(--color-border)"
+              border={{ base: 'none', md: '1px solid var(--color-border)' }}
               overflow="hidden"
               boxShadow="0 4px 12px rgba(0, 0, 0, 0.3)"
             >
               {/* Header */}
               <HStack
-                p={6}
+                p={{ base: 4, md: 6 }}
                 borderBottomWidth="1px"
                 style={{ borderColor: 'var(--color-border)' }}
               >
@@ -253,7 +280,7 @@ const SettingsPage = () => {
               </HStack>
 
               {/* Content */}
-              <VStack alignItems="stretch" p={6} gap={6}>
+              <VStack alignItems="stretch" p={{ base: 2, md: 6 }} gap={6}>
                 {/* Extension Integration Section */}
                 <Box>
                   <HStack

@@ -1,4 +1,4 @@
-import { Box, HStack, Button, For } from '@chakra-ui/react'
+import { Box, Grid, Button, For } from '@chakra-ui/react'
 import { useCallback, memo } from 'react'
 import { useBookmarkSelectors } from '@/hooks/selectors/useBookmarkSelectors'
 import { useFilterTabStyles } from '@/hooks/useStyles'
@@ -29,7 +29,7 @@ const FilterTabButton = memo(
       <Button
         {...filterTabStyles}
         size="sm"
-        px={4}
+        px={1}
         py={2}
         borderRadius="20px"
         fontSize="14px"
@@ -66,37 +66,19 @@ const FilterBar = memo(() => {
 
   return (
     <Box {...componentStyles.container.filterBar}>
-      <HStack
-        justify="space-between"
-        alignItems="center"
-        overflowX="auto"
-        overflowY="hidden"
-        gap={3}
-        css={{
-          scrollbarWidth: 'none',
-          msOverflowStyle: 'none',
-          '&::-webkit-scrollbar': {
-            display: 'none',
-          },
-          // Enable momentum scrolling on iOS
-          WebkitOverflowScrolling: 'touch',
-        }}
-      >
-        {/* Filter Tabs */}
-        <HStack gap={3} flexShrink={0}>
-          <For each={FILTER_TABS}>
-            {(label, index) => (
-              <FilterTabButton
-                key={label}
-                label={label}
-                index={index}
-                isActive={activeTab === index}
-                onClick={handleTabClick}
-              />
-            )}
-          </For>
-        </HStack>
-      </HStack>
+      <Grid templateColumns="repeat(auto-fit, minmax(92px, 1fr))" gap={1}>
+        <For each={FILTER_TABS}>
+          {(label, index) => (
+            <FilterTabButton
+              key={label}
+              label={label}
+              index={index}
+              isActive={activeTab === index}
+              onClick={handleTabClick}
+            />
+          )}
+        </For>
+      </Grid>
     </Box>
   )
 })

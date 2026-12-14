@@ -227,7 +227,7 @@ const OnboardingScreen = () => {
                 minW={{ sm: '150px' }}
                 style={{
                   borderColor: 'var(--color-blue)',
-                  color: 'var(--color-blue)',
+                  color: 'var(--color-link)',
                 }}
                 variant="outline"
                 _hover={{
@@ -261,7 +261,7 @@ const OnboardingScreen = () => {
                 minW={{ sm: '150px' }}
                 style={{
                   borderColor: 'var(--color-blue)',
-                  color: 'var(--color-blue)',
+                  color: 'var(--color-link)',
                 }}
                 variant="outline"
                 _hover={{
@@ -288,10 +288,10 @@ const OnboardingScreen = () => {
 
             {/* Tertiary Action - Add Manually */}
             <Link
-              fontSize="sm"
+              fontSize="md"
               style={{ color: 'var(--color-text-tertiary)' }}
               _hover={{
-                color: 'var(--color-blue)',
+                color: 'var(--color-link)',
                 textDecoration: 'underline',
               }}
               cursor="pointer"
