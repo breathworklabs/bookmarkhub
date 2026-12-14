@@ -7,7 +7,7 @@ import {
   Menu,
   Portal,
 } from '@chakra-ui/react'
-import { LuPencil, LuTrash2 } from 'react-icons/lu'
+import { LuEllipsis, LuPencil, LuTrash2 } from 'react-icons/lu'
 import { memo, useCallback } from 'react'
 import { type Bookmark, isXTwitterMetadata } from '@/types/bookmark'
 import { useBookmarkStore } from '@/store/bookmarkStore'
@@ -110,10 +110,11 @@ const BookmarkHeader = memo(({ bookmark }: BookmarkHeaderProps) => {
   }, [showDeleteConfirmation, remove, bookmark])
 
   return (
-    <HStack gap={3} mb={3}>
+    <HStack gap="10px" mb={3}>
       <Box
-        w={10}
-        h={10}
+        w="34px"
+        h="34px"
+        flexShrink={0}
         borderRadius="full"
         overflow="hidden"
         bg="var(--gradient-avatar)"
@@ -160,7 +161,7 @@ const BookmarkHeader = memo(({ bookmark }: BookmarkHeaderProps) => {
           {getAuthorInitial()}
         </Box>
       </Box>
-      <VStack alignItems="start" gap={0} flex={1}>
+      <VStack alignItems="start" gap={0} flex={1} minW={0} overflowWrap="anywhere">
         <HStack gap={2} alignItems="center">
           <Text
             fontWeight="600"
@@ -225,7 +226,7 @@ const BookmarkHeader = memo(({ bookmark }: BookmarkHeaderProps) => {
             </Box>
           )}
         </HStack>
-        <Text fontSize="sm" style={{ color: 'var(--color-text-secondary)' }}>
+        <Text fontSize="xs" style={{ color: 'var(--color-text-tertiary)' }}>
           {getAuthorUsername()} · {getTimestamp()}
         </Text>
       </VStack>
@@ -240,9 +241,7 @@ const BookmarkHeader = memo(({ bookmark }: BookmarkHeaderProps) => {
             w="32px"
             h="32px"
             minW="32px"
-            border="1px solid var(--color-border)"
-            alignSelf="flex-start"
-            mt="-4px"
+            border="1px solid transparent"
             _hover={{
               bg: 'var(--color-border)',
               color: 'var(--color-text-primary)',
@@ -251,18 +250,7 @@ const BookmarkHeader = memo(({ bookmark }: BookmarkHeaderProps) => {
               transition: 'all 0.2s',
             }}
           >
-            <Box
-              display="flex"
-              alignItems="center"
-              justifyContent="center"
-              h="100%"
-              position="relative"
-              top="-2px"
-            >
-              <Text fontSize="md" lineHeight="1">
-                ☰
-              </Text>
-            </Box>
+            <LuEllipsis size={16} />
           </IconButton>
         </Menu.Trigger>
         <Portal>

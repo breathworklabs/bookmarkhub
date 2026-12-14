@@ -21,12 +21,10 @@ const BookmarkActions = memo(
     const addActivityLog = useBookmarkStore((state) => state.addActivityLog)
     const [isCopied, setIsCopied] = useState(false)
 
-    const isStarred = () => {
-      return bookmark.is_starred || false
-    }
+    const isStarred = bookmark.is_starred ?? ('isStarred' in bookmark && bookmark.isStarred === true)
 
     const starButtonStyles = useIconButtonStyles(
-      isStarred(),
+      isStarred,
       useColor('accent.gold')
     )
     const shareButtonStyles = useIconButtonStyles(
@@ -123,12 +121,11 @@ const BookmarkActions = memo(
     return (
       <HStack
         gap={1}
-        justify="space-between"
-        w="100%"
-        mt={3}
+        ml="auto"
+        flexShrink={0}
         css={{
           '& button:enabled:not([data-highlighted])': {
-            opacity: 0.45,
+            opacity: 'var(--footer-opacity, 0.45)',
             '&:not(:hover, :focus-visible, :active)': { borderColor: 'transparent' },
             transition: 'opacity 150ms ease, transform 150ms ease',
             '&:hover, &:focus-visible, &:active': { opacity: 1 },
@@ -141,9 +138,9 @@ const BookmarkActions = memo(
       >
         <HStack gap={1}>
           <IconButton
-            data-highlighted={isStarred() || undefined}
+            data-highlighted={isStarred || undefined}
             aria-label="Star bookmark"
-            title={isStarred() ? 'Unstar bookmark' : 'Star bookmark'}
+            title={isStarred ? 'Unstar bookmark' : 'Star bookmark'}
             disabled={isInBulkMode}
             opacity={isInBulkMode ? 0.5 : 1}
             cursor={isInBulkMode ? 'default' : 'pointer'}
@@ -175,7 +172,7 @@ const BookmarkActions = memo(
               handleToggleStar()
             }}
           >
-            <LuStar fill={isStarred() ? 'currentColor' : 'none'} />
+            <LuStar fill={isStarred ? 'currentColor' : 'none'} />
           </IconButton>
           <IconButton
             data-highlighted={bookmark.is_archived || undefined}

@@ -9,7 +9,7 @@ interface TagChipProps {
   isActive?: boolean
   isRemovable?: boolean
   size?: 'sm' | 'md' | 'lg'
-  variant?: 'default' | 'filter' | 'editable'
+  variant?: 'default' | 'filter' | 'editable' | 'inline'
   onClick?: (tag: string) => void
   onRemove?: (tag: string) => void
 }
@@ -78,6 +78,18 @@ const TagChip = memo(
         : 'var(--color-border-hover)' // Add transparency for hover
 
       switch (variant) {
+        case 'inline':
+          return {
+            bg: 'transparent',
+            border: 'none',
+            color: categoryColor || 'var(--color-text-tertiary)',
+            fontSize: '13px',
+            p: 0,
+            minH: '20px',
+            whiteSpace: 'normal',
+            overflowWrap: 'anywhere',
+            _hover: { color: 'var(--color-text-primary)' },
+          } as const
         case 'filter':
           return {
             ...getTagStyle('filter'),

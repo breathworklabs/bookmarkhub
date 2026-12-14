@@ -18,7 +18,6 @@ import {
   BookmarkContent,
   BookmarkMedia,
   BookmarkFooter,
-  BookmarkActions,
   SelectionCheckbox,
   DragIndicator,
   BulkModeOverlay,
@@ -320,6 +319,11 @@ const BookmarkCard = memo(({ bookmark }: BookmarkCardProps) => {
         data-testid="bookmark-card"
         data-tour="bookmark-card"
         {...cardStyles}
+        p={{ base: '15px', md: '19px' }}
+        {...(!isSelected && {
+          bg: 'var(--bookmark-card-bg)',
+          borderColor: 'var(--bookmark-card-border)',
+        })}
         opacity={isDragging ? 0.5 : 1}
         cursor={isDragging ? 'grabbing' : isInBulkMode ? 'pointer' : 'grab'}
         position="relative"
@@ -377,14 +381,7 @@ const BookmarkCard = memo(({ bookmark }: BookmarkCardProps) => {
         />
 
         {/* Card Footer */}
-        <BookmarkFooter
-          bookmark={bookmark}
-          isInBulkMode={isInBulkMode}
-          getContent={getContent}
-        />
-
-        {/* Actions */}
-        <BookmarkActions bookmark={bookmark} isInBulkMode={isInBulkMode} />
+        <BookmarkFooter bookmark={bookmark} isInBulkMode={isInBulkMode} />
       </Card.Root>
 
       {/* Context Menu - Mobile Only */}

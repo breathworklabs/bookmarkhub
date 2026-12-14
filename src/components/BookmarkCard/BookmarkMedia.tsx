@@ -77,7 +77,7 @@ const BookmarkMedia = memo(
       return (
         <Box>
           <Box
-            aspectRatio={16 / 9}
+            aspectRatio={2}
             style={{
               background: 'var(--color-bg-primary)',
               color: 'var(--color-text-tertiary)',
@@ -85,7 +85,7 @@ const BookmarkMedia = memo(
             display="flex"
             alignItems="center"
             justifyContent="center"
-            borderRadius="lg"
+            borderRadius="10px"
             border="1px solid var(--color-border)"
             data-testid="media-placeholder"
           >
@@ -104,9 +104,9 @@ const BookmarkMedia = memo(
       return (
         <Box>
           <Box
-            aspectRatio={16 / 9}
+            aspectRatio={2}
             position="relative"
-            borderRadius="lg"
+            borderRadius="10px"
             overflow="hidden"
             border="1px solid var(--color-border)"
             cursor="pointer"
@@ -175,8 +175,8 @@ const BookmarkMedia = memo(
       return (
         <Box>
           <Box
-            aspectRatio={16 / 9}
-            borderRadius="lg"
+            aspectRatio={2}
+            borderRadius="10px"
             overflow="hidden"
             border="1px solid var(--color-border)"
           >
