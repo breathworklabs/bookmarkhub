@@ -52,9 +52,14 @@ export const createValidationActions = (set: StoreSet, get: StoreGet) => ({
     )
 
     try {
+      // Fast batches (especially X links) should not notify every card on every batch.
+      let lastUpdate = performance.now()
       const results = await validateBookmarks(
         state.bookmarks,
         (current, total) => {
+          const now = performance.now()
+          if (current !== total && now - lastUpdate < 100) return
+          lastUpdate = now
           set(
             {
               validationProgress: { current, total },

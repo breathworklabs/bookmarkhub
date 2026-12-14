@@ -14,7 +14,7 @@ describe('useIntersectionObserver', () => {
 
   beforeEach(() => {
     // Mock IntersectionObserver
-    mockIntersectionObserver = vi.fn((callback) => {
+    mockIntersectionObserver = vi.fn(function (callback) {
       observeCallback = callback
       return {
         observe: vi.fn(),
@@ -81,30 +81,31 @@ describe('useIntersectionObserver', () => {
     expect(mockIntersectionObserver).not.toHaveBeenCalled()
   })
 
-  it('should call onIntersect callback when element intersects', () => {
-    const onIntersect = vi.fn()
-    const { result } = renderHook(() =>
-      useIntersectionObserver({ onIntersect })
-    )
-
-    // Attach mock element
-    const mockElement = document.createElement('div')
-    Object.defineProperty(result.current, 'current', { value: mockElement, writable: true })
-
-    // Trigger intersection
-    if (observeCallback) {
-      const mockEntry = {
-        target: mockElement,
-        isIntersecting: true,
-        intersectionRatio: 1,
-      } as IntersectionObserverEntry
-
-      observeCallback([mockEntry])
+  it('keeps the new load trigger connected after quickly clearing a filter', () => {
+    vi.useFakeTimers()
+    try {
+      const loadMore = vi.fn()
+      const { result, rerender } = renderHook(
+        (enabled: boolean) => useInfiniteScrollObserver(loadMore, enabled),
+        { initialProps: false }
+      )
+      const trigger = document.createElement('div')
+      Object.assign(result.current, { current: trigger })
+      rerender(true)
+      const previous = observeCallback!
+      rerender(false)
+      rerender(true)
+      const current = mockIntersectionObserver.mock.results.at(-1)!.value
+      vi.advanceTimersByTime(1500)
+      expect(current.disconnect).not.toHaveBeenCalled()
+      const entries = [{ target: trigger, isIntersecting: true } as IntersectionObserverEntry]
+      previous(entries)
+      expect(loadMore).not.toHaveBeenCalled()
+      observeCallback!(entries)
+      expect(loadMore).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
     }
-
-    // Note: Due to how the hook works, callback may not fire immediately
-    // This test verifies the basic structure
-    expect(result.current).toBeDefined()
   })
 
   describe('useLazyImageObserver', () => {

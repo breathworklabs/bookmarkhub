@@ -133,7 +133,8 @@ export const validateBookmarks = async (
   const results: ValidationResult[] = []
   const total = bookmarks.length
 
-  // Process bookmarks in batches
+  // Cached and skipped URLs can otherwise chain thousands of microtasks before paint.
+  let sliceStart = performance.now()
   for (let i = 0; i < bookmarks.length; i += concurrency) {
     const batch = bookmarks.slice(i, i + concurrency)
     const batchResults = await Promise.all(
@@ -144,6 +145,10 @@ export const validateBookmarks = async (
 
     if (onProgress) {
       onProgress(Math.min(i + concurrency, total), total)
+    }
+    if (results.length < total && performance.now() - sliceStart >= 12) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      sliceStart = performance.now()
     }
   }
 

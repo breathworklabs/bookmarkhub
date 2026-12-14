@@ -1,15 +1,17 @@
-import { Box, SimpleGrid, For, Text, Spinner, HStack } from '@chakra-ui/react'
-import { memo, useCallback, useEffect } from 'react'
+import { Box, Text, Spinner, HStack } from '@chakra-ui/react'
+import { memo, useCallback, useEffect, useRef } from 'react'
 import { usePaginatedBookmarksOptimized } from '@/hooks/composite/usePaginatedBookmarksOptimized'
 import { useInfiniteScrollObserver } from '@/hooks/useIntersectionObserver'
 import { useBookmarkStore } from '@/store/bookmarkStore'
 import { useSettingsStore } from '@/store/settingsStore'
-import BookmarkCard from './BookmarkCard/BookmarkCard'
+import VirtualBookmarkGrid from './VirtualBookmarkGrid'
 import BookmarkList from './BookmarkList'
 
 const InfiniteBookmarkGrid = memo(() => {
   const { bookmarks, hasMore, isLoading, loadMore, totalItems, currentPage } =
     usePaginatedBookmarksOptimized()
+
+  const viewport = useRef<HTMLDivElement>(null)
 
   // View mode
   const viewMode = useSettingsStore((state) => state.display.viewMode)
@@ -24,12 +26,15 @@ const InfiniteBookmarkGrid = memo(() => {
 
   // Optimized intersection observer for infinite scroll
   const handleLoadMore = useCallback(() => {
-    if (!isLoading) {
+    if (hasMore && !isLoading) {
       loadMore()
     }
-  }, [isLoading, loadMore])
+  }, [hasMore, isLoading, loadMore])
 
-  const loadingTriggerRef = useInfiniteScrollObserver(handleLoadMore, hasMore)
+  const loadingTriggerRef = useInfiniteScrollObserver(
+    handleLoadMore,
+    hasMore && viewMode === 'list'
+  )
 
   // Handle keyboard shortcuts for selection
   const handleKeyDown = useCallback(
@@ -92,23 +97,18 @@ const InfiniteBookmarkGrid = memo(() => {
     <Box
       flex={1}
       p={viewMode === 'list' ? 0 : { base: 3, md: 4 }}
+      ref={viewport}
       overflowY="auto"
+      data-testid="bookmark-viewport"
+      data-loaded={bookmarks.length}
     >
       {/* Bookmarks Display - Grid or List */}
       {viewMode === 'grid' ? (
-        <SimpleGrid
-          templateColumns="repeat(auto-fill, minmax(min(100%, 300px), 1fr))"
-          alignItems="stretch"
-          gap={{ base: 3, md: 4 }}
-          w="full"
-          mb={4}
-        >
-          <For each={bookmarks}>
-            {(bookmark) => (
-              <BookmarkCard key={bookmark.id} bookmark={bookmark} />
-            )}
-          </For>
-        </SimpleGrid>
+        <VirtualBookmarkGrid
+          bookmarks={bookmarks}
+          viewport={viewport}
+          onEnd={handleLoadMore}
+        />
       ) : (
         <BookmarkList bookmarks={bookmarks} />
       )}
