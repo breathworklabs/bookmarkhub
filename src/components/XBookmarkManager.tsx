@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react'
 import { componentStyles } from '@/styles/components'
 import { useBookmarkStore } from '@/store/bookmarkStore'
 import { useSettingsStore } from '@/store/settingsStore'
-import { useIsMobile } from '@/hooks/useMobile'
+import { useIsMobile, useIsTablet } from '@/hooks/useMobile'
 import { ErrorBoundary } from './ErrorBoundary'
 import { DragPreview } from './DragPreview'
 import { MobileSidebarDrawer } from './MobileSidebarDrawer'
@@ -27,6 +27,8 @@ const XBookmarkManager = () => {
   const [afterImport] = useState(() => sessionStorage.getItem('bookmarkhub-imported') === 'yes')
   useEffect(() => { sessionStorage.removeItem('bookmarkhub-imported') }, [])
   const isMobile = useIsMobile()
+  const isTablet = useIsTablet()
+  const showDrawer = isMobile || isTablet
   const toggleMobileHeader = useBookmarkStore(
     (state) => state.toggleMobileHeader
   )
@@ -115,7 +117,7 @@ const XBookmarkManager = () => {
           <DragPreview />
 
           {/* Mobile Sidebar Drawer */}
-          {isMobile && (
+          {showDrawer && (
             <MobileSidebarDrawer
               isOpen={isMobileDrawerOpen}
               onClose={() => setIsMobileDrawerOpen(false)}
@@ -124,7 +126,7 @@ const XBookmarkManager = () => {
 
           <Flex h="100%" w="100%" overflow="hidden">
             {/* Desktop Sidebar - Hidden on mobile */}
-            {!isMobile && (
+            {!showDrawer && (
               <ErrorBoundary context="UnifiedSidebar">
                 <UnifiedSidebar />
               </ErrorBoundary>
@@ -189,7 +191,7 @@ const XBookmarkManager = () => {
                   {/* Desktop Header - No Container */}
                   <ErrorBoundary context="SearchHeader">
                     <SearchHeader
-                      onMenuClick={() => setIsMobileDrawerOpen(true)}
+                      onMenuClick={showDrawer ? () => setIsMobileDrawerOpen(true) : undefined}
                     />
                   </ErrorBoundary>
 

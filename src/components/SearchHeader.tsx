@@ -4,7 +4,6 @@ import {
   HStack,
   Input,
   Button,
-  Spacer,
   Badge,
   IconButton,
   Menu,
@@ -321,10 +320,10 @@ const SearchHeader = memo<SearchHeaderProps>(({ onMenuClick }) => {
   )
 
   return (
-    <Box {...componentStyles.container.header}>
-      <HStack gap={{ base: 2, md: 6 }} alignItems="center">
+    <Box {...componentStyles.container.header} css={{ containerType: 'inline-size' }}>
+      <HStack gap={3} flexWrap="wrap" alignItems="center">
         {/* Mobile Hamburger Menu */}
-        {isMobile && (
+        {onMenuClick && (
           <IconButton
             aria-label="Open menu"
             variant="ghost"
@@ -351,11 +350,18 @@ const SearchHeader = memo<SearchHeaderProps>(({ onMenuClick }) => {
         {/* Search Area */}
         <Box
           position="relative"
-          maxW={{ base: '100%', md: '400px' }}
-          flex={1}
+          minW={0}
+          flex={isMobile ? '1 1 calc(100% - 48px)' : '1 1 350px'}
           data-tour="search-bar"
         >
-          <HStack {...componentStyles.input.search} gap={2}>
+          <HStack
+            {...componentStyles.input.search}
+            gap={2}
+            bg="var(--color-bg-tertiary)"
+            borderRadius="10px"
+            px={3}
+            _focusWithin={{ outline: '2px solid var(--color-link)' }}
+          >
             <Box
               w="16px"
               h="16px"
@@ -379,6 +385,7 @@ const SearchHeader = memo<SearchHeaderProps>(({ onMenuClick }) => {
             </Box>
             <Input
               {...useInputStyles('search')}
+              minW={0}
               placeholder="Search bookmarks, content, authors..."
               value={localSearchValue}
               onChange={handleSearchChange}
@@ -386,10 +393,19 @@ const SearchHeader = memo<SearchHeaderProps>(({ onMenuClick }) => {
           </HStack>
         </Box>
 
-        <Spacer />
-
         {/* Action Buttons */}
-        <HStack gap={{ base: 2, md: 3 }}>
+        <HStack
+          gap={2}
+          flexWrap="wrap"
+          justify="flex-end"
+          ml="auto"
+          css={{
+            '@container (min-width: 600px) and (max-width: 780px)': {
+              gap: '4px',
+              '& button': { paddingInline: '6px' },
+            },
+          }}
+        >
           {/* Help Button with Tooltip - First item */}
           {!isMobile && (
             <Tooltip.Root

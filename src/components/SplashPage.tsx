@@ -411,12 +411,11 @@ const SplashPage = () => {
         pb="4rem"
         position="relative"
       >
-        <VStack gap={12} maxW="900px" mb={12}>
+        <VStack gap={{ base: 6, md: 8 }} maxW="900px" mb={8}>
           <Heading
             as="h1"
             fontSize={{ base: '2.5rem', md: '5rem' }}
             fontWeight="800"
-            mb={6}
             css={{
               background: 'linear-gradient(135deg, #ffffff 0%, #a8a8a8 100%)',
               WebkitBackgroundClip: 'text',
@@ -432,7 +431,6 @@ const SplashPage = () => {
             fontSize={{ base: '1rem', md: '1.25rem' }}
             color="#a0a0a0"
             maxW="700px"
-            mb={10}
             css={{ animation: 'fadeInUp 0.8s ease 0.2s backwards' }}
           >
             {splashContent.hero.subtitle}

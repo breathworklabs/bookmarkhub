@@ -197,7 +197,7 @@ const BookmarkFooter = memo(
                       tag={tag}
                       isActive={selectedTags.includes(tag)}
                       variant="default"
-                      size="sm"
+                      size="md"
                       onClick={!isInBulkMode ? handleTagClick : undefined}
                     />
                   </WrapItem>

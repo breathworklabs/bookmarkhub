@@ -75,7 +75,7 @@ const UnifiedSidebar = memo<UnifiedSidebarProps>(({ onItemClick }) => {
   const viewMode = useSettingsStore((state) => state.display.viewMode)
   const setViewMode = useSettingsStore((state) => state.setViewMode)
   const isSidebarCollapsed = useSettingsStore(
-    (state) => state.display.isSidebarCollapsed
+    (state) => !onItemClick && state.display.isSidebarCollapsed
   )
   const lastSeenChangelogVersion = useSettingsStore(
     (state) => state.lastSeenChangelogVersion
@@ -515,7 +515,7 @@ const UnifiedSidebar = memo<UnifiedSidebarProps>(({ onItemClick }) => {
             />
 
             {/* Toggle Collapse Button - Desktop Only */}
-            {!isMobile && (
+            {!isMobile && !onItemClick && (
               <HStack
                 as="button"
                 onClick={toggleSidebarCollapsed}

@@ -97,6 +97,7 @@ export const MobileSidebarDrawer = memo<MobileSidebarDrawerProps>(
         {/* Drawer */}
         <Box
           ref={drawerRef}
+          inert={!isOpen}
           position="fixed"
           top={0}
           left={0}

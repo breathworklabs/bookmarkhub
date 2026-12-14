@@ -22,8 +22,9 @@ const BookmarkContent = memo(({ bookmark, hasMedia }: BookmarkContentProps) => {
   return (
     <Box flex={1}>
       <Box
-        fontSize="sm"
-        lineHeight="1.4"
+        fontSize="md"
+        overflowWrap="anywhere"
+        lineHeight="1.5"
         style={{ color: 'var(--color-text-primary)' }}
         mb={hasMedia ? 3 : 0}
         whiteSpace="pre-line"

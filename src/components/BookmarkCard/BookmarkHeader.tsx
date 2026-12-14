@@ -225,7 +225,7 @@ const BookmarkHeader = memo(({ bookmark }: BookmarkHeaderProps) => {
             </Box>
           )}
         </HStack>
-        <Text fontSize="xs" style={{ color: 'var(--color-text-tertiary)' }}>
+        <Text fontSize="sm" style={{ color: 'var(--color-text-secondary)' }}>
           {getAuthorUsername()} · {getTimestamp()}
         </Text>
       </VStack>

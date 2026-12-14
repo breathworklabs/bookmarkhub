@@ -17,8 +17,8 @@
 @dark-border: #2a2d35;
 @dark-border-hover: #3a3d45;
 @dark-text-primary: #e1e5e9;
-@dark-text-secondary: #9ca3af;
-@dark-text-tertiary: #71767b;
+@dark-text-secondary: #b8c4d8;
+@dark-text-tertiary: #a2aec1;
 @dark-input-bg: #1c1f26;
 @dark-card-shadow: rgba(0, 0, 0, 0.3);
 @dark-overlay: rgba(0, 0, 0, 0.5);
@@ -32,7 +32,7 @@
 @light-border-hover: #d1d5db;
 @light-text-primary: #111827;
 @light-text-secondary: #4b5563;
-@light-text-tertiary: #6b7280;
+@light-text-tertiary: #566172;
 @light-input-bg: #f9fafb;
 @light-card-shadow: rgba(0, 0, 0, 0.1);
 @light-overlay: rgba(0, 0, 0, 0.3);
@@ -88,6 +88,7 @@
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
+  --color-link: #93baff;
   .theme-colors(
     @dark-bg-primary, @dark-bg-secondary, @dark-bg-tertiary, @dark-bg-hover,
     @dark-border, @dark-border-hover,
@@ -100,6 +101,7 @@
 // Light theme
 [data-theme='light'] {
   color-scheme: light;
+  --color-link: #1e40af;
   .theme-colors(
     @light-bg-primary, @light-bg-secondary, @light-bg-tertiary, @light-bg-hover,
     @light-border, @light-border-hover,
