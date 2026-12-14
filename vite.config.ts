@@ -1,6 +1,5 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import Sitemap from 'vite-plugin-sitemap'
 import fs from 'fs'
 import path from 'path'
 
@@ -10,30 +9,13 @@ const certsExist = fs.existsSync(
 )
 
 // https://vite.dev/config/
-export default defineConfig(({ command }) => ({
+export default defineConfig(() => ({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
     },
   },
-  plugins: [
-    react(),
-    command === 'build' && Sitemap({
-      hostname: 'https://bookmarkhub.app',
-      dynamicRoutes: [
-        '/welcome',
-        '/help',
-        '/upcoming-features',
-        '/terms',
-        '/privacy',
-        '/cookies',
-      ],
-      exclude: ['/trash', '/shared', '/settings'],
-      changefreq: 'monthly',
-      priority: 0.8,
-      generateRobotsTxt: false, // Use our custom robots.txt from public folder
-    }),
-  ],
+  plugins: [react()],
   server: {
     host: true,
     port: 5173,

@@ -2,14 +2,13 @@ import { diagnostics } from './diagnostics-server.js'
 import express from 'express'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import fs from 'fs'
 import compression from 'compression'
 import helmet from 'helmet'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
-const app = express()
+export const app = express()
 const PORT = process.env.PORT || 3000
 
 // Security middleware
@@ -57,9 +56,43 @@ app.get('/health', (req, res) => {
   })
 })
 
+// Serve only known routes. The private shell contains no public landing page.
+const dist = path.join(__dirname, 'dist')
+function sendPage(res, file) {
+  res.set('Cache-Control', 'no-cache, no-store, must-revalidate')
+  res.sendFile(path.join(dist, file))
+}
+
+function sendApp(req, res) {
+  res.set('X-Robots-Tag', 'noindex')
+  sendPage(res, 'app.html')
+}
+
+app.get(['/welcome', '/index.html'], (req, res) => {
+  const query = req.originalUrl.slice(req.path.length)
+  res.redirect(301, '/' + query)
+})
+app.get('/', (req, res) => {
+  if (req.query.import === 'twitter') return sendApp(req, res)
+  sendPage(res, 'index.html')
+})
+app.get(['/settings', '/shared', '/trash', '/s/:shareId'], sendApp)
+app.get(['/app', '/app.html'], (req, res) => res.sendStatus(404))
+app.get(
+  /^\/(help|privacy|cookies|changelog|terms|upcoming-features)(?:\.html|\/)$/,
+  (req, res) => {
+    res.redirect(
+      301,
+      '/' + req.params[0] + req.originalUrl.slice(req.path.length)
+    )
+  }
+)
+
 // Serve static files from the dist directory
 app.use(
-  express.static(path.join(__dirname, 'dist'), {
+  express.static(dist, {
+    extensions: ['html'],
+    redirect: false,
     etag: true,
     lastModified: true,
     setHeaders: (res, filepath) => {
@@ -103,22 +136,15 @@ if (process.env.ENABLE_API_PROXY === 'true') {
   )
 }
 
-// Handle client-side routing - serve index.html for all routes
-app.get('*', (req, res) => {
-  const indexPath = path.join(__dirname, 'dist', 'index.html')
-
-  // Check if index.html exists
-  if (fs.existsSync(indexPath)) {
-    res.sendFile(indexPath)
-  } else {
-    res
-      .status(404)
-      .send('Build files not found. Please run "npm run build" first.')
-  }
+app.use((req, res) => {
+  res
+    .status(404)
+    .send('<h1>Page not found</h1><a href="/">Back to BookmarkHub</a>')
 })
 
 // Error handling middleware
 app.use((err, req, res, next) => {
+  if (err.status >= 400 && err.status < 500) return res.sendStatus(err.status)
   console.error('Server error:', err)
   res.status(500).json({
     error: 'Internal Server Error',
@@ -129,24 +155,11 @@ app.use((err, req, res, next) => {
   })
 })
 
-// Start server
-const server = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`
-  🚀 BookmarkHub server is running!
-
-  📍 Local:    http://localhost:${PORT}
-  📍 Network:  http://0.0.0.0:${PORT}
-  🌍 Environment: ${process.env.NODE_ENV || 'production'}
-
-  Ready to serve bookmarks! 📚
-  `)
-})
-
-// Graceful shutdown
-process.on('SIGTERM', () => {
-  console.log('SIGTERM signal received: closing HTTP server')
-  server.close(() => {
-    console.log('HTTP server closed')
-    process.exit(0)
+if (process.argv[1] === __filename) {
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`BookmarkHub listening on port ${PORT}`)
   })
-})
+  process.on('SIGTERM', () => {
+    server.close(() => process.exit(0))
+  })
+}

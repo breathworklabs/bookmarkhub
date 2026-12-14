@@ -64,6 +64,7 @@ const CookiePolicy = () => {
                   style={{ color: 'var(--color-text-primary)' }}
                 />
                 <Text
+                  as="h1"
                   fontSize="lg"
                   fontWeight="600"
                   style={{ color: 'var(--color-text-primary)' }}

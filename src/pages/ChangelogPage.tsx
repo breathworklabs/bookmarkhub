@@ -121,7 +121,7 @@ export default function ChangelogPage() {
         </HStack>
 
         <VStack align="start" gap={2} mb={10}>
-          <Heading size="2xl" color="var(--color-text-primary)" fontWeight="700">
+          <Heading as="h1" size="2xl" color="var(--color-text-primary)" fontWeight="700">
             Changelog
           </Heading>
           <Text color="var(--color-text-tertiary)" fontSize="md">

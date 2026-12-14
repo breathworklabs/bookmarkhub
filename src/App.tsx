@@ -10,7 +10,8 @@ import {
   Heading,
   Button,
 } from '@chakra-ui/react'
-import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom'
+import { updateMetadata } from './seo'
+import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { useEffect, useState, type ReactNode } from 'react'
 import XBookmarkManager from './components/XBookmarkManager'
@@ -107,6 +108,7 @@ function App() {
     <ChakraProvider value={chakraTheme}>
       <ThemeProvider>
         <BrowserRouter>
+          <PageMetadata />
           <Toaster
             position="top-right"
             toastOptions={{
@@ -135,7 +137,7 @@ function App() {
                 <Diagnostics />
                 <Routes>
                   <Route path="/" element={<AppContent />} />
-                  <Route path="/welcome" element={<SplashPage />} />
+                  <Route path="/welcome" element={<Navigate to="/" replace />} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="/trash" element={<TrashView />} />
                   <Route path="/shared" element={<SharedView />} />
@@ -159,10 +161,18 @@ function App() {
   )
 }
 
+function PageMetadata() {
+  const { pathname, search } = useLocation()
+  useEffect(() => {
+    const importing = pathname === '/' && new URLSearchParams(search).get('import') === 'twitter'
+    updateMetadata(document, importing ? '/app' : pathname)
+  }, [pathname, search])
+  return null
+}
+
 function AppContent() {
   const importing = new URLSearchParams(window.location.search).get('import') === 'twitter'
   const { isLoading, error, hasExistingBookmarks } = useInitializeApp()
-  const navigate = useNavigate()
   const hasSeenSplash = useSettingsStore((state) => state.hasSeenSplash)
   const setHasSeenSplash = useSettingsStore((state) => state.setHasSeenSplash)
 
@@ -178,13 +188,6 @@ function AppContent() {
       // Migration is optional - skip if storage is unavailable
     }
   }, [hasSeenSplash, setHasSeenSplash])
-
-  // Check if user has seen splash page on first visit (only if they have NO bookmarks)
-  useEffect(() => {
-    if (!error && !importing && !hasSeenSplash && hasExistingBookmarks === false && !isLoading) {
-      navigate('/welcome')
-    }
-  }, [error, importing, hasSeenSplash, hasExistingBookmarks, isLoading, navigate])
 
   if (importing) return <ExtensionImport />
 
@@ -254,7 +257,7 @@ function AppContent() {
 
   // No existing bookmarks - show onboarding/import screen
   if (hasExistingBookmarks === false) {
-    return <OnboardingScreen />
+    return hasSeenSplash ? <OnboardingScreen /> : <SplashPage />
   }
 
   // Has existing bookmarks - show main app
