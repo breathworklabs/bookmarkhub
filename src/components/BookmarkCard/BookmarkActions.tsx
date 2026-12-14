@@ -16,7 +16,6 @@ interface BookmarkActionsProps {
 const BookmarkActions = memo(
   ({ bookmark, isInBulkMode }: BookmarkActionsProps) => {
     const { toggleStar, archive } = useBookmarkActions(bookmark.id)
-    const bookmarks = useBookmarkStore((state) => state.bookmarks)
     const setBookmarks = useBookmarkStore((state) => state.setBookmarks)
     const addActivityLog = useBookmarkStore((state) => state.addActivityLog)
     const [isCopied, setIsCopied] = useState(false)
@@ -52,7 +51,7 @@ const BookmarkActions = memo(
             .then(() => {
               // Update store state directly without triggering loading
               setBookmarks(
-                bookmarks.map((b) =>
+                useBookmarkStore.getState().bookmarks.map((b) =>
                   b.id === bookmark.id
                     ? { ...b, is_shared: true, shared_at: sharedAt }
                     : b
@@ -87,7 +86,7 @@ const BookmarkActions = memo(
               })
               .then(() => {
                 setBookmarks(
-                  bookmarks.map((b) =>
+                  useBookmarkStore.getState().bookmarks.map((b) =>
                     b.id === bookmark.id
                       ? { ...b, is_shared: true, shared_at: sharedAt }
                       : b
@@ -104,7 +103,7 @@ const BookmarkActions = memo(
           })
         }
       }
-    }, [bookmark, bookmarks, setBookmarks, addActivityLog])
+    }, [bookmark, setBookmarks, addActivityLog])
 
     const handleToggleStar = useCallback(async () => {
       try {
