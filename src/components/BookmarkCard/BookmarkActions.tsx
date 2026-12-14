@@ -121,9 +121,26 @@ const BookmarkActions = memo(
     }, [bookmark.url])
 
     return (
-      <HStack gap={1} justify="space-between" w="100%" mt={3}>
+      <HStack
+        gap={1}
+        justify="space-between"
+        w="100%"
+        mt={3}
+        css={{
+          '& button:enabled:not([data-highlighted])': {
+            opacity: 0.68,
+            transition: 'opacity 150ms ease, transform 150ms ease',
+            '&:hover, &:focus-visible, &:active': { opacity: 1 },
+          },
+          '& button:focus-visible': {
+            outline: '2px solid var(--color-link) !important',
+            outlineOffset: '2px',
+          },
+        }}
+      >
         <HStack gap={1}>
           <IconButton
+            data-highlighted={isStarred() || undefined}
             aria-label="Star bookmark"
             title={isStarred() ? 'Unstar bookmark' : 'Star bookmark'}
             disabled={isInBulkMode}
@@ -160,6 +177,7 @@ const BookmarkActions = memo(
             <LuStar fill={isStarred() ? 'currentColor' : 'none'} />
           </IconButton>
           <IconButton
+            data-highlighted={bookmark.is_archived || undefined}
             aria-label={bookmark.is_archived ? 'Unarchive bookmark' : 'Archive bookmark'}
             title={bookmark.is_archived ? 'Unarchive bookmark' : 'Archive bookmark'}
             disabled={isInBulkMode}
@@ -208,6 +226,7 @@ const BookmarkActions = memo(
             <LuArchive />
           </IconButton>
           <IconButton
+            data-highlighted={isCopied || undefined}
             aria-label="Share bookmark"
             title={isCopied ? 'Copied!' : 'Copy URL to clipboard'}
             bg={isCopied ? 'rgba(34, 197, 94, 0.1)' : 'transparent'}
