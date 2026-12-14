@@ -81,7 +81,15 @@ const BookmarkFooter = memo(
     )
 
     return (
-      <Box mt="auto" pt={4}>
+      <Box
+        mt="auto"
+        pt={4}
+        opacity={0.45}
+        transition="opacity 150ms ease"
+        _hover={{ opacity: 1 }}
+        _focusWithin={{ opacity: 1 }}
+        css={{ '&:has(+ :focus-within)': { opacity: 1 } }}
+      >
         <Separator style={{ borderColor: 'var(--color-border)' }} mb={3} />
         {/* Metrics */}
         <HStack
