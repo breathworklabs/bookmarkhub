@@ -128,7 +128,8 @@ const BookmarkActions = memo(
         mt={3}
         css={{
           '& button:enabled:not([data-highlighted])': {
-            opacity: 0.68,
+            opacity: 0.45,
+            '&:not(:hover, :focus-visible, :active)': { borderColor: 'transparent' },
             transition: 'opacity 150ms ease, transform 150ms ease',
             '&:hover, &:focus-visible, &:active': { opacity: 1 },
           },
