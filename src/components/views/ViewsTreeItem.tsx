@@ -132,13 +132,11 @@ export const ViewsTreeItem = memo<ViewsTreeItemProps>(
     const shouldScroll = contentWidth > containerWidth + 8
 
     const getIconColor = useCallback(() => {
-      if (isActive) return 'white'
-
-      if (view.id === SYSTEM_VIEWS.STARRED) return '#ffd700'
-      if (view.id === SYSTEM_VIEWS.RECENT) return 'var(--color-blue)'
+      if (isActive) return 'var(--sidebar-highlight)'
+      if (view.system) return 'var(--color-text-tertiary)'
 
       return view.color || 'var(--color-text-tertiary)'
-    }, [isActive, view.id, view.color])
+    }, [isActive, view.color, view.system])
 
     const handleContextMenu = useCallback(
       (e: React.MouseEvent) => {
@@ -213,19 +211,19 @@ export const ViewsTreeItem = memo<ViewsTreeItemProps>(
         )}
         <Box
           ref={dropRef}
-          px={3}
-          py={2}
-          pl={`${12 + depth * 24}px`}
+          px={2}
+          py="7px"
+          pl={`${6 + depth * 16}px`}
           borderRadius="md"
           cursor="pointer"
           bg={
             showDropIndicator
               ? 'rgba(59, 130, 246, 0.15) !important'
               : isActive
-                ? 'var(--color-blue)'
+                ? 'var(--sidebar-active)'
                 : 'transparent'
           }
-          color={isActive ? 'white' : 'var(--color-text-primary)'}
+          color={isActive ? 'var(--sidebar-highlight)' : 'var(--color-text-secondary)'}
           border={
             showDropIndicator
               ? '2px dashed #3b82f6 !important'
@@ -237,7 +235,7 @@ export const ViewsTreeItem = memo<ViewsTreeItemProps>(
             bg: showDropIndicator
               ? 'rgba(59, 130, 246, 0.15) !important'
               : isActive
-                ? 'var(--color-blue-hover)'
+                ? 'var(--sidebar-active)'
                 : 'var(--color-border)',
           }}
           onClick={handleClick}
@@ -286,7 +284,7 @@ export const ViewsTreeItem = memo<ViewsTreeItemProps>(
               >
                 <Text
                   ref={contentRef}
-                  fontSize="sm"
+                  fontSize="13px"
                   fontWeight="500"
                   display="inline-block"
                   whiteSpace="nowrap"
@@ -300,18 +298,18 @@ export const ViewsTreeItem = memo<ViewsTreeItemProps>(
                       : 'none',
                   }}
                 >
-                  {view.name}
+                  {view.id === SYSTEM_VIEWS.TRASH ? 'Deleted items' : view.name}
                 </Text>
               </Box>
             </HStack>
 
             <HStack gap={1} flexShrink={0}>
               <Badge
-                bg={isActive ? 'rgba(255,255,255,0.2)' : 'var(--color-border)'}
-                color={isActive ? 'white' : 'var(--color-text-secondary)'}
-                fontSize="11px"
-                px={2}
-                py={1}
+                bg="transparent"
+                color={isActive ? 'var(--sidebar-highlight)' : 'var(--color-text-secondary)'}
+                fontSize="12px"
+                px={0}
+                py={0}
                 borderRadius="6px"
               >
                 {bookmarkCount}
