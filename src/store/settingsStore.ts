@@ -165,6 +165,7 @@ const consolidatedStorage = {
   getItem: (
     _name: string
   ): { state: SettingsState; version?: number } | null => {
+    if (typeof window === 'undefined') return null
     try {
       const data = localStorage.getItem('x-bookmark-manager-data')
       if (data) {

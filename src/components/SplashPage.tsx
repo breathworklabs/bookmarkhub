@@ -759,6 +759,11 @@ const SplashPage = () => {
       <Box px="5%" py={12} borderTop="1px solid rgba(255, 255, 255, 0.1)">
         <VStack gap={6}>
           {/* Links */}
+          <HStack gap={6} flexWrap="wrap" justify="center" color="#b5b5b5">
+            <RouterLink to="/help">Help</RouterLink>
+            <RouterLink to="/changelog">Changelog</RouterLink>
+            <RouterLink to="/upcoming-features">Upcoming Features</RouterLink>
+          </HStack>
           <HStack
             gap={{ base: 4, md: 8 }}
             flexWrap="wrap"

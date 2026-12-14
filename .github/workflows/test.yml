@@ -62,5 +62,6 @@ jobs:
           VITE_DIAGNOSTICS_ENABLED: 'true'
         run: |
           npm run build
+          node scripts/test-seo.mjs
           node scripts/test-diagnostics.mjs
           node scripts/test-diagnostic-relay.mjs

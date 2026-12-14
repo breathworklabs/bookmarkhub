@@ -200,6 +200,7 @@ const UpcomingFeaturesPage = () => {
         {/* Header */}
         <VStack align="stretch" gap={3}>
           <Heading
+            as="h1"
             fontSize="2xl"
             fontWeight="700"
             style={{ color: 'var(--color-text-primary)' }}

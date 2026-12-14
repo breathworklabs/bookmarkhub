@@ -227,6 +227,7 @@ const HelpPage = () => {
                     style={{ color: 'var(--color-text-primary)' }}
                   />
                   <Text
+                    as="h1"
                     fontSize="2xl"
                     fontWeight="600"
                     style={{ color: 'var(--color-text-primary)' }}

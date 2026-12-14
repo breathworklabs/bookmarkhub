@@ -80,7 +80,6 @@ const OnboardingScreen = () => {
       }
 
       // Mark that user has seen the splash page BEFORE reloading
-      // This prevents redirect to /welcome after reload
       setHasSeenSplash(true)
 
       // Ensure settings are persisted to localStorage immediately
