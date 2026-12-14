@@ -81,7 +81,8 @@ const BookmarkFooter = memo(
     )
 
     return (
-      <Box mt={4}>
+      <Box mt="auto" pt={4}>
+        <Separator style={{ borderColor: 'var(--color-border)' }} mb={3} />
         {/* Metrics */}
         <HStack
           gap="24px"
@@ -184,9 +185,7 @@ const BookmarkFooter = memo(
           </HStack>
         </HStack>
 
-        <Separator style={{ borderColor: 'var(--color-border)' }} mb={3} />
-
-        {/* Actions and Tags */}
+        {/* Tags */}
         <VStack alignItems="stretch" gap={2}>
           {getTags().length > 0 && (
             <Wrap gap={2}>
@@ -205,7 +204,6 @@ const BookmarkFooter = memo(
               </For>
             </Wrap>
           )}
-
 
         </VStack>
       </Box>

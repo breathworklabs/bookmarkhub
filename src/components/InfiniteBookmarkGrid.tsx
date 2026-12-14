@@ -98,7 +98,7 @@ const InfiniteBookmarkGrid = memo(() => {
       {viewMode === 'grid' ? (
         <SimpleGrid
           templateColumns="repeat(auto-fill, minmax(min(100%, 300px), 1fr))"
-          alignItems="start"
+          alignItems="stretch"
           gap={{ base: 3, md: 4 }}
           w="full"
           mb={4}

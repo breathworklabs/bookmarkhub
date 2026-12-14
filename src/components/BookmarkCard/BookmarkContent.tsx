@@ -20,7 +20,7 @@ const BookmarkContent = memo(({ bookmark, hasMedia }: BookmarkContentProps) => {
   }, [content, description])
 
   return (
-    <Box flex={1}>
+    <Box>
       <Box
         fontSize="md"
         overflowWrap="anywhere"
